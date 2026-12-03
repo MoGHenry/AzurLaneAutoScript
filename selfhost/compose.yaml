@@ -1,0 +1,20 @@
+# The self-hosted Alas (CONTEXT.md, "Self-hosted Alas"): upstream's docker image running the GUI on a checkout of the
+# fork's deploy branch, which scripts/install-selfhost.sh clones and passes in as ALAS_DIR. Start or update it with that
+# script, not by hand.
+#
+# The GUI listens on 127.0.0.1 only; nothing outside this desktop reaches it. The container restarts unless stopped,
+# so Docker brings it back after a boot. The host's /etc/localtime makes Alas's AutoRestartTime the desktop's time.
+name: alas-selfhost
+
+services:
+  alas:
+    image: alas:py37
+    container_name: alas-selfhost
+    restart: unless-stopped
+    working_dir: /app/AzurLaneAutoScript
+    command: python gui.py
+    ports:
+      - "127.0.0.1:22267:22267"
+    volumes:
+      - "${ALAS_DIR:?set ALAS_DIR to the Alas checkout}:/app/AzurLaneAutoScript"
+      - /etc/localtime:/etc/localtime:ro

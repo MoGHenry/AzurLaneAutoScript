@@ -7,7 +7,7 @@ How a session works on an issue: which one, taking it, its worktree, branch and 
 | Branch | Where | Holds | Changes by |
 | --- | --- | --- | --- |
 | `master` | fork | a mirror of upstream's `master` | Henry, with `gh repo sync MoGHenry/AzurLaneAutoScript`; the guardrail hook refuses a push to it |
-| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `docs/agents/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
+| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `selfhost/`, `docs/agents/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
 | `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from `upstream/master`, with none of the agent config | the session that took the issue |
 
 The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` takes upstream in with `git fetch upstream && git merge upstream/master`, never a rebase, since it is pushed.

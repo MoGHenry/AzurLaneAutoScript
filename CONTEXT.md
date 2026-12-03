@@ -34,6 +34,16 @@ One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the p
 
 Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
 
+## Self-hosted Alas
+
+The container `alas-selfhost`, from `selfhost/compose.yaml`, runs the `alas:py37` image's GUI on `~/alas-selfhost`, a clone of the fork's `deploy` branch of its own: never a worktree, since Alas resets it hard on each update. `scripts/install-selfhost.sh` clones it, writes its `config/deploy.yaml` and starts the container; its header says what it sets. Rerun it to put those settings back, or after the compose file changes.
+
+- **GUI**: `http://127.0.0.1:22267` on this desktop only. Its password is in `.claude/selfhost.local.env` in the shared checkout, untracked: Henry's own, `ALAS_PASSWORD_HENRY`, or else the generated `ALAS_PASSWORD`.
+- **Updates**: Alas checks `deploy` every 5 minutes and restarts onto it at 05:30 desktop time, after the 05:00 rebuild. It resets hard onto the force-pushed branch; a rebuild that only drops commits, with no new ones, looks like no update to it until the next one.
+- **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`: Alas's own config, outside any repository here. The container runs its own adb, from this desktop's IP.
+- **Smoke test on it**, Alas idle and the hosted Alas stopped: `docker exec -i alas-selfhost bash -c 'adb connect "$0" >/dev/null && python - "$0" uiautomator2 5' <serial> <scripts/smoke_ingame.py`, then `docker exec alas-selfhost rm config/smoke.json`, or the GUI lists `smoke` as an instance.
+- The container runs as root, so Alas's own writes in `~/alas-selfhost` are root-owned, `config/deploy.yaml` among them; the script chowns `config/` back before writing it.
+
 ## pytest
 
 `agents` carries no tests: Henry dropped upstream's suite (mostly the island) on 2026-12-03, keeping only `tests/conftest.py`, which loads the screenshot harness (`module/testing/screenshot.py`, `@image(...)`). A session writes and runs only the tests its own change needs, in the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile` (`docker build -t alas:py37 -f deploy/docker/Dockerfile .`), from the worktree's top:
