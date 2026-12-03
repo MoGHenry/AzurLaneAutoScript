@@ -19,7 +19,7 @@ On a fresh clone, once:
 - A PR to upstream carries only the change: no file of the agent config, and nothing about this fork's process in its body.
 - Anything posted on upstream, a PR, a comment or an issue, is shown to Henry first and posted on his 「对」. No session merges a pull request.
 - Human review: use the `show-me` skill.
-- The cloud phone is Henry's game account: a session drives it only while Henry has stopped the hosted Alas, and hands the game back at 主界面.
+- The cloud phone is Henry's game account: a session drives it only while no Alas runs on it, the self-hosted one stopped with `scripts/selfhost.sh stop` and the hosted one by Henry, and hands the game back at 主界面 (`CONTEXT.md`, "In-game testing").
 
 ## Code
 
