@@ -1,0 +1,13 @@
+// The external watchdog: src/index.js says what it does and which secrets it needs. Deploy from this directory with
+// `npx wrangler@4 deploy`; CONTEXT.md, "Self-hosted Alas", says where its state and logs are.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "alas-watchdog",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["0 * * * *"] },
+  "kv_namespaces": [{ "binding": "STATE", "id": "7fed78f4dade4ed18e0d796dd7c47c26" }],
+  "vars": { "GITHUB_REPO": "MoGHenry/AzurLaneAutoScript" },
+  "observability": { "enabled": true },
+}
