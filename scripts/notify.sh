@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sends Henry a notification on WeChat through Server酱 Turbo, and logs it. Shared by the deploy branch rebuild and,
-# later, the health check and the session's control commands for the self-hosted Alas.
+# Sends Henry a notification on WeChat through Server酱 Turbo, and logs it. Shared by the deploy branch rebuild, the
+# health check and, later, the session's control commands for the self-hosted Alas.
 #
 #   scripts/notify.sh <title> [<body>]
 #

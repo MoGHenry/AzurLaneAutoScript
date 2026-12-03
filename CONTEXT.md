@@ -45,6 +45,7 @@ The container `alas-selfhost`, from `selfhost/compose.yaml`, runs the `alas:py37
 - **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`, which upstream's `.gitignore` keeps out of the checkout's git, as it does `config/deploy.yaml` and its password. The container runs its own adb, from this desktop's IP.
 - **Smoke test on it**, Alas idle and the hosted Alas stopped: `docker exec -i alas-selfhost bash -c 'adb connect "$0" >/dev/null && python - "$0" uiautomator2 5' <serial> <scripts/smoke_ingame.py`, then `docker exec alas-selfhost rm config/smoke.json`, or the GUI lists `smoke` as an instance.
 - The container runs as root, so Alas's own writes in `~/alas-selfhost` are root-owned, `config/deploy.yaml` among them; the script chowns `config/` back before writing it.
+- **Health check**: `scripts/health-check.sh`, every 10 minutes by a systemd user timer that `scripts/install-health-timer.sh` installs, once per machine. It checks that the public IP is still the whitelisted one, that the container's adb reaches the cloud phone, that the container runs and that the GUI answers, and sends WeChat once when one goes wrong and once when it comes right; its header says which checks it skips when. It reads `WHITELIST_IP=` and `ADB_SERIAL=` from `.claude/selfhost.local.env`: when Henry whitelists a new IP, change `WHITELIST_IP` there too. What it last told him is in `~/.local/state/alas-fork/health.state`. Before stopping the container on purpose, `systemctl --user stop alas-health-check.timer`, and start it again after; `journalctl --user -u alas-health-check.service` shows its runs.
 
 ## pytest
 
@@ -82,7 +83,7 @@ Reproduce the bug's path instead of the smoke test where the issue gives one; th
 
 **The device** (these change; check with Henry when one fails):
 
-- Its adb address and this machine's whitelisted IP are in `.claude/device.local.md`, untracked, since this fork is public. adb accepts only whitelisted IPs: a refused connection means a new IP for Henry to whitelist.
+- Its adb address and this machine's whitelisted IP are in `.claude/device.local.md`, untracked, since this fork is public, and again as `ADB_SERIAL=` and `WHITELIST_IP=` in `.claude/selfhost.local.env`, for the health check. adb accepts only whitelisted IPs: a refused connection means a new IP for Henry to whitelist.
 - `devrec.sh` runs adb on this machine (`ADB=<path>/adb`), Google's platform-tools; that file says where it is. The container ships its own.
 - JP maintenance stops the game; the login page then shows the notice.
 
