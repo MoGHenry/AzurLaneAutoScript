@@ -10,7 +10,7 @@ On a fresh clone, once:
 - `git config core.hooksPath <checkout>/.githooks`, with `<checkout>` the clone's absolute path: the pre-commit secret scan then runs in every worktree, including those from `upstream/master`, which have no `.githooks` of their own.
 - Add `.claude/worktrees/` and `.claude/settings.local.json` to `.git/info/exclude`: `agents` keeps upstream's `.gitignore` as it is, so that merging upstream never conflicts on it.
 - Install `gh` and log in with `gh auth login`, and install `jq` and `pandoc`: the skills reach the tracker through `gh`, `scripts/check-gh-text.sh` uses all three, and without `jq` the guardrail hook (`.claude/hooks/block-dangerous-git.sh`) blocks every command that mentions git or runs `gh pr`, `gh api`, `gh repo` or `gh secret`. The hook's test also needs `node`.
-- For tests, a Python 3.7 environment with `requirements.txt` and `pytest` installed (`docs/agents/sessions.md`, "Testing"). uv offers no 3.7 build, so it comes from pyenv, conda or Alas's own toolkit.
+- For tests, Docker and the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile`: uv offers no Python 3.7. For in-game tests, `.claude/device.local.md` (in `.git/info/exclude`) holds the cloud phone's adb address, which this public fork does not commit.
 
 ## Rules
 
@@ -18,6 +18,7 @@ On a fresh clone, once:
 - A PR to upstream carries only the change: no file of the agent config, and nothing about this fork's process in its body.
 - Anything posted on upstream, a PR, a comment or an issue, is shown to Henry first and posted on his 「对」. No session merges a pull request.
 - Human review: use the `show-me` skill.
+- The cloud phone is Henry's game account: a session drives it only while Henry has stopped the hosted Alas, and hands the game back at 主界面.
 
 ## Code
 
@@ -36,3 +37,4 @@ Review code with `/code-review`, this repo's skill, before the PR. Its Standards
 - Triage labels: `docs/agents/triage-labels.md`
 - Glossary and ADRs: `docs/agents/domain.md`
 - Sessions (which issue, taking it, its worktree, branch, testing and upstream PR, agent config changes, prompts): `docs/agents/sessions.md`
+- Testing: which tests to write and run, in-game tests, the cloud phone and the hosted Alas: `CONTEXT.md`

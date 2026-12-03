@@ -7,7 +7,7 @@ How a session works on an issue: which one, taking it, its worktree, branch and 
 | Branch | Where | Holds | Changes by |
 | --- | --- | --- | --- |
 | `master` | fork | a mirror of upstream's `master` | Henry, with `gh repo sync MoGHenry/AzurLaneAutoScript`; the guardrail hook refuses a push to it |
-| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `docs/agents/`, `skills-lock.json`, and later `CONTEXT.md` and `docs/adr/` | commits pushed straight to it |
+| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `docs/agents/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
 | `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from `upstream/master`, with none of the agent config | the session that took the issue |
 
 The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` takes upstream in with `git fetch upstream && git merge upstream/master`, never a rebase, since it is pushed.
@@ -53,7 +53,7 @@ The worktree has none of the agent config, since `upstream/master` lacks it: the
 
 ## Testing
 
-Alas runs on Python 3.7, with the versions `requirements.txt` pins. Test with `python -m pytest` from the worktree's top, in an environment that has them. Most of Alas reads and taps a live game: pytest covers only what has a seam, such as a parser, a screenshot fixture or a config generator. A change to how Alas reads a screen or taps it is checked against the game too, which only Henry can run: the session says what to run, on which server, and what the log should show, and waits for his result before the PR.
+Most of Alas reads and taps a live game: pytest covers only what has a seam, such as a parser, a screenshot fixture or a config generator. A change to how Alas reads a screen or taps it is checked on the cloud phone too, before the PR. Both are in `CONTEXT.md`: which tests to run, and the in-game run.
 
 A change to `module/config/argument/*.yaml` regenerates the config with `python -m module.config.config_updater`; a change to `assets/` regenerates `assets.py` with `python -m dev_tools.button_extract`. Both outputs are committed with the change, as upstream does.
 

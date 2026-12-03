@@ -1,0 +1,62 @@
+# Alas fork context
+
+What this fork has learnt about testing Alas, and the words it uses for it. Read the section your branch needs; `CLAUDE.md` points here.
+
+## Language
+
+**Cloud phone** (云手机):
+Henry's 星界云 Android instance running the JP client, reached over public adb. The only device sessions test on.
+_Avoid_: emulator, device (when this one is meant)
+
+**Hosted Alas** (托管 Alas):
+The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code.
+
+**Smoke test**:
+One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
+
+## pytest
+
+`agents` carries no tests: Henry dropped upstream's suite (mostly the island) on 2026-12-03, keeping only `tests/conftest.py`, which loads the screenshot harness (`module/testing/screenshot.py`, `@image(...)`). A session writes and runs only the tests its own change needs, in the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile` (`docker build -t alas:py37 -f deploy/docker/Dockerfile .`), from the worktree's top:
+
+```bash
+docker run --rm -v "$PWD":/app/AzurLaneAutoScript alas:py37 \
+  bash -c 'pip install -q pytest; python -m pytest -q -p no:cacheprovider tests/<its file>'
+```
+
+- Work branches start from `upstream/master`, which still has the full suite: name the test file, never the bare `pytest`.
+- How a test goes with a PR to upstream is settled with Henry when that PR comes.
+- Merging `upstream/master` into `agents` brings upstream's new and changed tests back, as modify/delete conflicts or new files: delete them again.
+- `@image(...)` tests read golden screenshots from `collection/`, gitignored and unshared, and fail with `ScreenshotNotFound` without them. A smoke test's `log/smoke_last.png` is a ready one.
+- Upstream runs no CI.
+- The container runs as root, so what it writes into the worktree (`__pycache__`, `log/`, `config/`) is root-owned, and `git worktree remove` then fails with Permission denied. Before removing the worktree, chown it back from a container: `docker run --rm -v "$PWD":/w alas:py37 chown -R "$(id -u):$(id -g)" /w`.
+
+## In-game testing
+
+A change to how Alas reads or taps a screen is checked on the cloud phone, after pytest.
+
+**Before.** Ask Henry to stop the hosted Alas, then confirm it: its GUI shows 闲置 and its log ends `Manual stop`. Two Alas instances on one game fight over it. Its last task may have left the game mid-action, such as an exercise's pause popup: any tap there spends a real resource, so hand it to Henry and wait for 主界面.
+
+**Run.**
+
+```bash
+SERIAL=<host:port> scripts/devrec.sh start
+SERIAL=<host:port> scripts/smoke-ingame.sh <worktree> [goto_page]
+SERIAL=<host:port> scripts/devrec.sh stop <local dir>
+```
+
+Reproduce the bug's path instead of the smoke test where the issue gives one; the log and the recording are the evidence for the PR's description.
+
+**After.** Hand the game back to Henry at 主界面, so he can restart the hosted Alas.
+
+**The device** (these change; check with Henry when one fails):
+
+- Its adb address and this machine's whitelisted IP are in `.claude/device.local.md`, untracked, since this fork is public. adb accepts only whitelisted IPs: a refused connection means a new IP for Henry to whitelist.
+- `devrec.sh` runs adb on this machine (`ADB=<path>/adb`), Google's platform-tools; that file says where it is. The container ships its own.
+- JP maintenance stops the game; the login page then shows the notice.
+
+**Gotchas.**
+
+- The phone's foreground falls back to the hosted Alas's GUI, in `com.mmbox.xbrowser`, when Henry leaves the game. Alas then sees no known page and ends with `GameNotRunningError: Game died`. Bring the game forward first: `adb shell monkey -p com.YoStarJP.AzurLane -c android.intent.category.LAUNCHER 1`.
+- Use the `uiautomator2` screenshot method: 0.7–2.2 s a frame over the public link, against 2.3 s for `DroidCast_raw` and 3.9 s for `ADB_nc`. The cost is the transfer, not the capture (0.2 s on the device).
+- The first tap through uiautomator2 installs `app-uiautomator.apk` and its test apk, about 40 s, and atx-agent then restarts once or twice (`atx-agent has something wrong, auto recovering`). Later taps take seconds.
+- A recording runs about 450 MB an hour and pulls at 0.5–0.7 MB/s: record only the test's own span.
