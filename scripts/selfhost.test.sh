@@ -110,9 +110,10 @@ world true "$LOG${TAB}3${TAB}$(line "Wait until $next for task \`Commission\`")"
 check "status, Alas waiting but its log just changed, still going to the main page: busy" \
   "busy: alas is going to wait for the task Commission" "$("$selfhost" status 2>/dev/null)"
 
-world true "$LOG${TAB}90${TAB}$(line "Wait until $(at '+60 seconds') for task \`Commission\`")"
-check "status, Alas waiting, the task due within 2 minutes: busy" \
-  "busy: alas is about to run the task Commission" "$("$selfhost" status 2>/dev/null)"
+soon=$(at '+60 seconds')
+world true "$LOG${TAB}90${TAB}$(line "Wait until $soon for task \`Commission\`")"
+check "status, Alas waiting, its task due in a minute: still waiting, however soon" \
+  "waiting: alas waits for the task Commission at ${soon%.*}" "$("$selfhost" status 2>/dev/null)"
 
 world true "$LOG${TAB}90${TAB}$(line 'Scheduler: End task `Commission`')"
 check "status, Alas between a task's end and the next: busy" \

@@ -20,9 +20,9 @@
 #
 # An instance is a process in the container holding a log open, log/<date>_<instance>.txt, the GUI's own aside; its
 # last scheduler line says what it does. Waiting counts only once its log has been still for 30 seconds, after the
-# move to the main page (a step of that move silent for as long would pass for it), and only while the task is more than 2 minutes off, so that the stop does not land in the
-# next task. What ran before the stop is kept in $SELFHOST_STATE for start. stop and start do nothing, and send
-# nothing, when the container is stopped or running already; start still makes sure the health check runs, and drops the record.
+# move to the main page; a step of that move silent for as long would pass for it. What ran before the stop is kept in
+# $SELFHOST_STATE for start. stop and start do nothing, and send nothing, when the container is stopped or running
+# already; start still makes sure the health check runs, and drops the record.
 #
 # Settings, by environment:
 #   SELFHOST_CONTAINER  the Alas container, alas-selfhost
@@ -44,8 +44,7 @@ state_file=${SELFHOST_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/alas-fork/sel
 wait_for=${SELFHOST_WAIT:-3600}
 poll=${SELFHOST_POLL:-30}
 health_timer=alas-health-check.timer
-quiet=30       # seconds a waiting Alas's log stays unchanged once it has reached the main page
-due_margin=120 # a task due sooner than this counts as running already
+quiet=30 # seconds a waiting Alas's log stays unchanged once it has reached the main page
 
 say() { echo "selfhost: $*" >&2; }
 
@@ -61,17 +60,13 @@ for fd in /proc/[0-9]*/fd/*; do readlink "$fd"; done 2>/dev/null |
 
 # <instance> <age> <line>: one Alas instance's state, "busy: …" or "waiting: …".
 instance_state() {
-  local name=$1 age=$2 line=$3 due
+  local name=$1 age=$2 line=$3
   if [[ $line =~ Scheduler:\ Start\ task\ \`([^\`]+)\` ]]; then
     echo "busy: $name is running the task ${BASH_REMATCH[1]}"
   elif [[ $line =~ Scheduler:\ End\ task\ \`([^\`]+)\` ]]; then
     echo "busy: $name has just ended the task ${BASH_REMATCH[1]}"
   elif [[ $line =~ Wait\ until\ ([0-9-]+\ [0-9:]+)[.0-9]*\ for\ task\ \`([^\`]+)\` ]]; then
-    # Alas logs its container's local time, which compose mounts from this desktop's /etc/localtime.
-    due=$(date -d "${BASH_REMATCH[1]}" +%s 2>/dev/null) || due=0
-    if ((due - $(date +%s) < due_margin)); then
-      echo "busy: $name is about to run the task ${BASH_REMATCH[2]}"
-    elif ((age < quiet)); then
+    if ((age < quiet)); then
       echo "busy: $name is going to wait for the task ${BASH_REMATCH[2]}"
     else
       echo "waiting: $name waits for the task ${BASH_REMATCH[2]} at ${BASH_REMATCH[1]}"
