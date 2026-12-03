@@ -1,0 +1,91 @@
+# Sessions
+
+How a session works on an issue: which one, taking it, its worktree, branch and PR, and the prompts that start a session. Adapted from `MoGHenry/compu21-web` on 2026-12-02, for a fork whose PRs go upstream.
+
+## Branches
+
+| Branch | Where | Holds | Changes by |
+| --- | --- | --- | --- |
+| `master` | fork | a mirror of upstream's `master` | Henry, with `gh repo sync MoGHenry/AzurLaneAutoScript`; the guardrail hook refuses a push to it |
+| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `docs/agents/`, `skills-lock.json`, and later `CONTEXT.md` and `docs/adr/` | commits pushed straight to it |
+| `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from `upstream/master`, with none of the agent config | the session that took the issue |
+
+The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` takes upstream in with `git fetch upstream && git merge upstream/master`, never a rebase, since it is pushed.
+
+## Which issue
+
+Henry names the issue in the prompt, or describes the work; a session does not pick one.
+
+- Given a description and no issue, the session asks whether to open one; a change small enough to need none goes on without.
+- Given an issue without `ready-for-agent`, the session does not start: it tells Henry what the issue waits for, and stops.
+
+## Taking an issue
+
+Taking an issue (领) comes before the session's other writes:
+
+1. If it has an assignee, the session does not start: it relays the issue's last 「领了」 comment to Henry, and stops.
+2. `gh issue edit <n> -R MoGHenry/AzurLaneAutoScript --add-assignee @me`.
+3. A comment, posted without asking Henry:
+
+   ```text
+   领了。会话：<session>；分支：`<branch>`
+   ```
+
+A session that stops before opening its PR gives the issue back: `--remove-assignee @me`, and a comment that says where it stopped: its branch and what is left to do.
+
+## Worktree and branch
+
+Each session works in a worktree of its own, from upstream's `master`:
+
+```bash
+git fetch upstream
+git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> upstream/master
+```
+
+`<checkout>` is the shared checkout's top directory, the parent of the `.git` that `git rev-parse --path-format=absolute --git-common-dir` prints from any worktree. EnterWorktree enters a path under `<checkout>/.claude/worktrees/` without a prompt, so the worktree goes there; `.git/info/exclude` keeps it out of `git status` (`CLAUDE.md`, "Setup"). Enter it with EnterWorktree's `path`.
+
+The worktree has none of the agent config, since `upstream/master` lacks it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
+
+- The branch is `<type>/<slug>-<n>`: the change's kind in lower case (`fix`, `add`, `opt`, `refactor`), a short name and the fork issue's number, such as `fix/island-recipe-scroll-12`. Each issue has one branch and one PR.
+- A branch that falls behind upstream gets `upstream/master` merged in, never a rebase once pushed: the guardrail hook blocks force pushes. Conflicts go through the `resolving-merge-conflicts` skill. A PR merges `upstream/master` only when GitHub reports a conflict.
+- Commit subjects follow upstream's style, `Fix: …`, `Add: …`, `Opt: …`, `Upd: …`, `Refactor: …`, as `git log upstream/master` shows, in English. Commit messages and texts for GitHub are written to files first and passed with `git commit -F <file>` and `--body-file <file>`: the guardrail hook greps the whole Bash command, so a text that only mentions a command it blocks is blocked too.
+- After upstream merges the PR, a session that is still open leaves the worktree with ExitWorktree's `keep` and removes it: `git worktree remove <checkout>/.claude/worktrees/<branch>`.
+
+## Testing
+
+Alas runs on Python 3.7, with the versions `requirements.txt` pins. Test with `python -m pytest` from the worktree's top, in an environment that has them. Most of Alas reads and taps a live game: pytest covers only what has a seam, such as a parser, a screenshot fixture or a config generator. A change to how Alas reads a screen or taps it is checked against the game too, which only Henry can run: the session says what to run, on which server, and what the log should show, and waits for his result before the PR.
+
+A change to `module/config/argument/*.yaml` regenerates the config with `python -m module.config.config_updater`; a change to `assets/` regenerates `assets.py` with `python -m dev_tools.button_extract`. Both outputs are committed with the change, as upstream does.
+
+## The PR
+
+The session opens its PR once the work is done and `/code-review` has run. It goes to upstream, from the fork's branch:
+
+```bash
+git push -u origin <branch>
+gh pr create -R LmeSzinc/AzurLaneAutoScript --base master --head MoGHenry:<branch> --title "<subject>" --body-file <file>
+```
+
+Opening it is outward-facing, under Henry's name, so Henry sees the body first:
+
+1. The session writes the body with the `pr` skill, checks it with `scripts/check-gh-text.sh draft <file>`, renders it with the `show-me` skill, and asks one question, 「这份 PR 正文对吗？确认后我就 push、给上游开 PR。」, with two options: 「对，开 PR」 and 「先改几处」.
+2. On 「对」, it pushes the branch, opens the PR, and runs `GH_REPO=LmeSzinc/AzurLaneAutoScript scripts/check-gh-text.sh posted <file> issue <PR number>`. Then it comments on the fork's issue with the PR's link and the `/code-review` reports, as the `pr` skill's "评审" says, and swaps the issue's `ready-for-agent` for `upstream-pr`.
+3. On 「先改几处」, Henry says what to change. The session changes it, sends it again with a 「这次改了什么」 section on top, and asks again; that section is not posted.
+
+Once the PR is open, pushes to its branch need no question; a change to its body and a comment on it, or a reply to an upstream reviewer, are shown to Henry first, the same way. A commit message that review finds wrong is fixed before the push with `scripts/reword-commit.sh <commit> <message file>`.
+
+No session merges a pull request: upstream's maintainers merge, and the guardrail hook refuses `gh pr merge` in every form. When upstream merges the PR, the session that is still open, or the next one Henry points at it, closes the fork's issue with the merge's link and removes the worktree. When upstream closes it unmerged, the issue goes back to Henry with what the reviewer said.
+
+## Agent config changes
+
+A change to the agent config (this file, a skill, the hook, `CLAUDE.md`) is committed on `agents` in the shared checkout, with a Conventional Commits subject (`docs(agents): …`, `chore(skills): …`), and pushed straight to `origin agents`. It never goes into a work branch. After a change to `.claude/hooks/` run `.claude/hooks/block-dangerous-git.test.sh`; after one to `scripts/`, that script's `.test.sh`.
+
+## Prompts
+
+| Work | Prompt |
+| --- | --- |
+| Sharpen an idea into a spec | `/grill-with-docs <idea>`, then `/to-spec` in the same session |
+| Cut a spec into tickets | `/to-tickets <issue link>` |
+| Implement | `/implement <issue link>` |
+| Fix a bug | `/triage <issue link or description>` |
+| Plan something bigger than one session | `/wayfinder <goal>` |
