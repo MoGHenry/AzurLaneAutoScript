@@ -11,6 +11,13 @@ _Avoid_: emulator, device (when this one is meant)
 **Hosted Alas** (托管 Alas):
 The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code.
 
+**Self-hosted Alas** (自建 Alas):
+The Alas Henry runs day to day: a Docker container on this desktop, connected to the cloud phone over adb, its GUI at `alas.moghenry.com` behind Cloudflare Access. It runs the fork's **deploy branch**, so fixes run before upstream merges them. It and the hosted Alas never run at once.
+_Avoid_: Docker Alas
+
+**Deploy branch**:
+The fork branch the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
