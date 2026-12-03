@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(gh pr create:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh pr review:*)",
+      "Bash(gh issue create --repo LmeSzinc:*)",
+      "Bash(gh issue create -R LmeSzinc:*)",
+      "Bash(gh issue comment --repo LmeSzinc:*)",
+      "Bash(gh issue comment -R LmeSzinc:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-dangerous-git.sh",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
