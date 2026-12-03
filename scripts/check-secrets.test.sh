@@ -530,6 +530,15 @@ google-api-key+static-key const mapsKey = "AIzaFAKE0000fake1111FAKE0000fake1111F
 0 remote: github_pat_FAKE0000fake1111_FAKE0000fake1111FAKE00
 0 -----BEGIN PUBLIC KEY-----
 0 -----BEGIN CERTIFICATE-----
+serverchan-sendkey curl https://sctapi.ftqq.com/SCT1234TFakeFakeFakeFake0000.send   ## check-secrets: allow
+serverchan-sendkey the Server酱 key is SCT1234TFakeFakeFakeFake0000 now   ## check-secrets: allow
+serverchan-sendkey+static-key SERVERCHAN_SENDKEY=SCT1234TFakeFakeFakeFake0000   ## check-secrets: allow
+serverchan-sendkey curl https://1234.push.ft07.com/send/sctp1234tFakeFakeFakeFake0000.send   ## check-secrets: allow
+serverchan-sendkey the old key SCU1234Tfa0fa1fa2fa3fa4fa5fa6fa7fa8fa9   ## check-secrets: allow
+0 the key looks like SCT<uid>T<random>
+0 a short one, SCT1234TFakeFake, is not a key
+0 XSCT1234TFakeFakeFakeFake0000 has a letter before it
+0 const sct1234tFakeFakeFakeFake0000 = "lower case is not a Turbo key";
 EOF
 
 # --- File names that must not be committed ----------------------------------

@@ -16,10 +16,23 @@ The Alas Henry runs day to day: a Docker container on this desktop, connected to
 _Avoid_: Docker Alas
 
 **Deploy branch**:
-The fork branch the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
+The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
+
+**Keep list** (保留清单):
+The upstream PRs closed unmerged that the deploy branch still carries, one number a line, in a local file never committed. A PR goes on it when upstream closes it; it leaves when Henry drops it.
 
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
+
+## Deploy branch
+
+`scripts/rebuild-deploy.sh` rebuilds `deploy` from the shared checkout; its header says how it decides. A systemd user timer runs it at 05:00, or at the next boot when the desktop was off then; `scripts/install-deploy-timer.sh` installs it, once per machine.
+
+- **Rebuild now**, say for a PR just opened: `systemctl --user start alas-deploy-rebuild.service`, then `journalctl --user -u alas-deploy-rebuild.service -n 50` for what it did.
+- **Drop a kept PR** when Henry says so: delete its line from `.claude/deploy-keep.local.txt` in the shared checkout, and rebuild. Keeping it needs nothing.
+- A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR. Fix it on the PR's branch, then rebuild.
+
+Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
 
 ## pytest
 
