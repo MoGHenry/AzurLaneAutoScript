@@ -28,12 +28,13 @@ check() { # <what> <want> <got>
   fi
 }
 
-# The fake docker: appends "ALAS_DIR=<its value> <its arguments>" to $FAKE_DOCKER_LOG. Given `run ... -v <dir>:/w
-# ... chown`, it plays the root container handing <dir>'s config back: makes it writable again.
+# The fake docker: appends "ALAS_DIR=<its value> TUNNEL_TOKEN=<its value> <its arguments>" to $FAKE_DOCKER_LOG.
+# Given `run ... -v <dir>:/w ... chown`, it plays the root container handing <dir>'s config back: makes it writable
+# again.
 mkdir "$work/bin"
 cat >"$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
-echo "ALAS_DIR=${ALAS_DIR:-} $*" >>"$FAKE_DOCKER_LOG"
+echo "ALAS_DIR=${ALAS_DIR:-} TUNNEL_TOKEN=${TUNNEL_TOKEN:-} $*" >>"$FAKE_DOCKER_LOG"
 if [[ $1 == run && $* == *chown* ]]; then
   for a; do [[ $a != *:/w ]] || chmod -R u+w "${a%:/w}/config"; done
 fi
@@ -79,8 +80,8 @@ check "first run: the GUI's password is the env file's" "'$password'" "$(setting
 check "first run: the GUI listens on every address inside the container" "0.0.0.0" "$(setting WebuiHost)"
 check "first run: the GUI is in Chinese" "zh-CN" "$(setting Language)"
 check "first run: Alas restarts for updates at 05:30, after the deploy rebuild" "05:30" "$(setting AutoRestartTime)"
-check "first run: the compose file is started on the checkout" \
-  "ALAS_DIR=$SELFHOST_DIR compose -f $checkout/selfhost/compose.yaml up -d" "$(cat "$FAKE_DOCKER_LOG")"
+check "first run: the compose file is started on the checkout, without the tunnel" \
+  "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN= compose -f $checkout/selfhost/compose.yaml up -d" "$(cat "$FAKE_DOCKER_LOG")"
 
 # A rerun keeps the password, the checkout as Alas left it, and the settings changed in the GUI; it puts back the deploy
 # settings and starts the compose file again.
@@ -121,6 +122,15 @@ echo "ALAS_PASSWORD_HENRY=his #1: p&w'd" >>"$SELFHOST_ENV"
 check "henry: his password is the GUI's, quoted" "'his #1: p&w''d'" "$(setting Password)"
 check "henry: the env file is readable by its owner only" "600" "$(stat -c %a "$SELFHOST_ENV")"
 check "henry: the made one stays in the env file" "$made" "$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")"
+
+# A tunnel token in the env file starts the compose file's tunnel profile too, with the token.
+fresh tunnel
+echo "TUNNEL_TOKEN=fake-tunnel-token" >"$SELFHOST_ENV"
+"$install" >/dev/null 2>&1
+check "tunnel: the compose file is started with the tunnel, given the token" \
+  "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN=fake-tunnel-token compose -f $checkout/selfhost/compose.yaml"\
+" --profile tunnel up -d" \
+  "$(grep ' compose ' "$FAKE_DOCKER_LOG")"
 
 echo "install-selfhost.test: $passed passed, $failed failed"
 [[ $failed == 0 ]]

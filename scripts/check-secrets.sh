@@ -108,6 +108,8 @@ CASE_RULES=(
   "private-key -----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----"
   # Server酱 的 SendKey：Turbo 版 SCT<uid>T…，旧版 SCU<uid>T…，Server酱³ sctp<uid>t…
   "serverchan-sendkey (^|[^0-9A-Za-z])(SC[TU][0-9]+T|sctp[0-9]+t)[0-9A-Za-z]{16,}"
+  # Cloudflare Tunnel 的 token：{"a":"<账号>","t":"<tunnel>","s":"<密钥>"} 的 base64，所以总以 eyJhIjoi 开头。
+  "cloudflare-tunnel-token eyJhIjoi[0-9A-Za-z+/_-]{32,}"
   "static-key ^${S}${ENV_NAME}${S}[:=]${S}${VALUE}${S}\$|${ENV_NAME}:${VALUE}"
   "api-key-header ${Q}${HEADER_API_KEY}${Q}${HEADER_PAIR_SEP}${Q}${HEADER_LETTERS}${Q}"
   "api-key-header (^|[^A-Za-z0-9])${HEADER_X_NAME}${S}:${S}${Q}?${HEADER_LETTERS}([^A-Za-z_.-]|\$)"

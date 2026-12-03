@@ -14,7 +14,9 @@
 #      publishes it on 127.0.0.1 only), in Chinese, and restarting for updates at 05:30, after the 05:00 deploy
 #      rebuild. Its other settings are left as they are. Alas runs as root and rewrites the file on startup, so
 #      config/ is chowned back from the image first when this user cannot write it or the file;
-#   4. starts selfhost/compose.yaml on the checkout, which needs the alas:py37 image (CONTEXT.md, "pytest").
+#   4. starts selfhost/compose.yaml on the checkout, which needs the alas:py37 image (CONTEXT.md, "pytest"); with
+#      TUNNEL_TOKEN= in the local env file, its tunnel profile too: cloudflared, carrying alas.moghenry.com to the GUI
+#      (CONTEXT.md, "Self-hosted Alas").
 #
 # Alas's updater fetches the branch and resets hard onto it, so it follows the daily force push (ADR-0001).
 #
@@ -22,8 +24,8 @@
 #   SELFHOST_DIR     the Alas checkout, ~/alas-selfhost
 #   SELFHOST_REPO    the repository Alas clones and updates from, https://github.com/MoGHenry/AzurLaneAutoScript
 #   SELFHOST_BRANCH  its branch, deploy
-#   SELFHOST_ENV     the local env file holding ALAS_PASSWORD= and ALAS_PASSWORD_HENRY=: .claude/selfhost.local.env
-#                    in the shared checkout, which .git/info/exclude keeps out of git
+#   SELFHOST_ENV     the local env file holding ALAS_PASSWORD=, ALAS_PASSWORD_HENRY= and TUNNEL_TOKEN=:
+#                    .claude/selfhost.local.env in the shared checkout, which .git/info/exclude keeps out of git
 
 set -euo pipefail
 
@@ -75,5 +77,8 @@ set_key WebuiHost 0.0.0.0
 set_key Language zh-CN
 set_key AutoRestartTime 05:30
 
-ALAS_DIR=$dir docker compose -f "$checkout/selfhost/compose.yaml" up -d
-say "Alas is at http://127.0.0.1:22267"
+tunnel=$(sed -nE 's/^TUNNEL_TOKEN=//p' "$env_file")
+profile=()
+[[ -z $tunnel ]] || profile=(--profile tunnel)
+ALAS_DIR=$dir TUNNEL_TOKEN=$tunnel docker compose -f "$checkout/selfhost/compose.yaml" "${profile[@]}" up -d
+say "Alas is at http://127.0.0.1:22267${tunnel:+, and outside through the tunnel}"

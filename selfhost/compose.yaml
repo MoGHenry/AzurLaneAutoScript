@@ -2,8 +2,9 @@
 # fork's deploy branch, which scripts/install-selfhost.sh clones and passes in as ALAS_DIR. Start or update it with that
 # script, not by hand.
 #
-# The GUI listens on 127.0.0.1 only; nothing outside this desktop reaches it. The container restarts unless stopped,
-# so Docker brings it back after a boot. The host's /etc/localtime makes Alas's AutoRestartTime the desktop's time.
+# The GUI listens on 127.0.0.1 only; from outside this desktop it is reached through the tunnel alone. The containers
+# restart unless stopped, so Docker brings them back after a boot. The host's /etc/localtime makes Alas's
+# AutoRestartTime the desktop's time.
 name: alas-selfhost
 
 services:
@@ -18,3 +19,15 @@ services:
     volumes:
       - "${ALAS_DIR:?set ALAS_DIR to the Alas checkout}:/app/AzurLaneAutoScript"
       - /etc/localtime:/etc/localtime:ro
+
+  # The tunnel profile, which the install script starts given TUNNEL_TOKEN: cloudflared runs the named tunnel
+  # alas-selfhost, whose route, alas.moghenry.com to http://alas:22267, and Cloudflare Access login live in Cloudflare.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: alas-tunnel
+    restart: unless-stopped
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run
+    environment:
+      # Not ${TUNNEL_TOKEN:?}: compose reads every service's variables, so that would stop Alas alone from starting.
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"

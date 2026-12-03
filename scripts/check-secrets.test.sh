@@ -539,6 +539,11 @@ serverchan-sendkey the old key SCU1234Tfa0fa1fa2fa3fa4fa5fa6fa7fa8fa9   ## check
 0 a short one, SCT1234TFakeFake, is not a key
 0 XSCT1234TFakeFakeFakeFake0000 has a letter before it
 0 const sct1234tFakeFakeFakeFake0000 = "lower case is not a Turbo key";
+cloudflare-tunnel-token docker run cloudflare/cloudflared tunnel run --token eyJhIjoiZmFrZSIsInQiOiJmYWtlIiwicyI6ImZha2UifQ==   ## check-secrets: allow
+cloudflare-tunnel-token+static-key TUNNEL_TOKEN=eyJhIjoiZmFrZSIsInQiOiJmYWtlIiwicyI6ImZha2UifQ==   ## check-secrets: allow
+cloudflare-tunnel-token+static-key       token: "eyJhIjoiZmFrZSIsInQiOiJmYWtlIiwicyI6ImZha2UifQ"   ## check-secrets: allow
+0 a tunnel token starts eyJhIjoi and goes on
+0 Authorization: a JWT such as eyJhbGciOiJIUzI1NiJ9 is not a tunnel token
 EOF
 
 # --- File names that must not be committed ----------------------------------
