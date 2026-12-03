@@ -40,7 +40,7 @@ The container `alas-selfhost`, from `selfhost/compose.yaml`, runs the `alas:py37
 
 - **GUI**: `http://127.0.0.1:22267` on this desktop only. Its password is in `.claude/selfhost.local.env` in the shared checkout, untracked: Henry's own, `ALAS_PASSWORD_HENRY`, or else the generated `ALAS_PASSWORD`.
 - **Updates**: Alas checks `deploy` every 5 minutes and restarts onto it at 05:30 desktop time, after the 05:00 rebuild. It resets hard onto the force-pushed branch; a rebuild that only drops commits, with no new ones, looks like no update to it until the next one.
-- **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`: Alas's own config, outside any repository here. The container runs its own adb, from this desktop's IP.
+- **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`, which upstream's `.gitignore` keeps out of the checkout's git, as it does `config/deploy.yaml` and its password. The container runs its own adb, from this desktop's IP.
 - **Smoke test on it**, Alas idle and the hosted Alas stopped: `docker exec -i alas-selfhost bash -c 'adb connect "$0" >/dev/null && python - "$0" uiautomator2 5' <serial> <scripts/smoke_ingame.py`, then `docker exec alas-selfhost rm config/smoke.json`, or the GUI lists `smoke` as an instance.
 - The container runs as root, so Alas's own writes in `~/alas-selfhost` are root-owned, `config/deploy.yaml` among them; the script chowns `config/` back before writing it.
 

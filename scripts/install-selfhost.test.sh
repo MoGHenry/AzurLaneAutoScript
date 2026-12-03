@@ -69,8 +69,8 @@ fresh first
 check "first run: the checkout is on deploy" "deploy" "$(git -C "$SELFHOST_DIR" branch --show-current)"
 check "first run: the checkout's origin is the fork" "$SELFHOST_REPO" "$(git -C "$SELFHOST_DIR" remote get-url origin)"
 password=$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")
-check "first run: a password of 24 letters and digits goes in the env file" "24" \
-  "$(printf %s "$password" | tr -cd 'A-Za-z0-9' | wc -c | tr -d ' ')"
+check "first run: a password of 24 letters and digits goes in the env file" "24 24" \
+  "${#password} $(printf %s "$password" | tr -cd 'A-Za-z0-9' | wc -c | tr -d ' ')"
 check "first run: the env file is readable by its owner only" "600" "$(stat -c %a "$SELFHOST_ENV")"
 check "first run: Repository is the fork" "$SELFHOST_REPO" "$(setting Repository)"
 check "first run: Branch is deploy" "deploy" "$(setting Branch)"
@@ -100,6 +100,7 @@ check "rerun: the compose file is started each time" "2" "$(grep -c ' compose ' 
 # A password already in the env file is the GUI's.
 fresh given
 echo "ALAS_PASSWORD=Given1password" >"$SELFHOST_ENV"
+chmod 644 "$SELFHOST_ENV"
 "$install" >/dev/null 2>&1
 check "given: the env file's password is the GUI's" "'Given1password'" "$(setting Password)"
 
@@ -118,6 +119,7 @@ made=$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")
 echo "ALAS_PASSWORD_HENRY=his #1: p&w'd" >>"$SELFHOST_ENV"
 "$install" >/dev/null 2>&1
 check "henry: his password is the GUI's, quoted" "'his #1: p&w''d'" "$(setting Password)"
+check "henry: the env file is readable by its owner only" "600" "$(stat -c %a "$SELFHOST_ENV")"
 check "henry: the made one stays in the env file" "$made" "$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")"
 
 echo "install-selfhost.test: $passed passed, $failed failed"

@@ -6,14 +6,14 @@
 # Run it once per machine, and again to restore its deploy settings; Alas updates its own code after that. It:
 #
 #   1. reads the GUI's password from the local env file: Henry's own, ALAS_PASSWORD_HENRY, when he has set one, or
-#      else ALAS_PASSWORD, which it makes there the first time, 24 letters and digits, mode 600;
+#      else ALAS_PASSWORD, which it makes there the first time, 24 letters and digits, and makes the file mode 600;
 #   2. clones the fork's deploy branch into the Alas checkout, unless that is there already: a checkout of its own,
 #      never this one, since Alas resets it hard on each update;
 #   3. writes the checkout's config/deploy.yaml, from upstream's docker template the first time: the fork's
 #      repository and deploy branch, AutoUpdate on, the password, the GUI on 0.0.0.0 inside the container (compose
 #      publishes it on 127.0.0.1 only), in Chinese, and restarting for updates at 05:30, after the 05:00 deploy
 #      rebuild. Its other settings are left as they are. Alas runs as root and rewrites the file on startup, so
-#      config/ is chowned back from the image first when this user cannot write it;
+#      config/ is chowned back from the image first when this user cannot write it or the file;
 #   4. starts selfhost/compose.yaml on the checkout, which needs the alas:py37 image (CONTEXT.md, "pytest").
 #
 # Alas's updater fetches the branch and resets hard onto it, so it follows the daily force push (ADR-0001).
@@ -40,7 +40,8 @@ password=$(sed -nE 's/^ALAS_PASSWORD=//p' "$env_file" 2>/dev/null || true)
 if [[ -z $password ]]; then
   # head closes the pipe once it has its 24, so tr's SIGPIPE is expected here.
   password=$(set +o pipefail; head -c 1024 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 24)
-  (umask 077 && echo "ALAS_PASSWORD=$password" >>"$env_file")
+  echo "ALAS_PASSWORD=$password" >>"$env_file"
+  chmod 600 "$env_file"
   say "made a GUI password, in $env_file"
 fi
 
@@ -53,7 +54,7 @@ fi
 
 yaml=$dir/config/deploy.yaml
 [[ -f $yaml ]] || cp "$dir/config/deploy.template-docker.yaml" "$yaml"
-if [[ ! -w $yaml ]]; then
+if [[ ! -w $yaml || ! -w $dir/config ]]; then
   # Alas's container runs as root and rewrites deploy.yaml on startup: hand config/ back from the same image.
   docker run --rm -v "$dir":/w alas:py37 chown -R "$(id -u):$(id -g)" /w/config
 fi
