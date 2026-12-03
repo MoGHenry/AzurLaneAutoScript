@@ -9,7 +9,8 @@
 #                                           or the probe below failed, so it cannot tell
 #                                  waiting: an instance waits for its next task, the game left as WhenTaskQueueEmpty
 #                                           says, at the main page by default
-#                                The GUI shows idle as 闲置, and busy and waiting both as 运行中.
+#                                The GUI shows idle as 闲置, and an instance busy or waiting as 运行中; not so a busy
+#                                from a failed probe, or from a log a smoke test holds open, instance "-".
 #   scripts/selfhost.sh stop     waits, up to an hour, until no instance is busy, then stops the health check's timer
 #                                and the container, and tells Henry on WeChat; an instance still busy then stops
 #                                nothing and exits 1
