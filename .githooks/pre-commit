@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Enable once per clone: git config core.hooksPath .githooks
+# The secret scan exits 1 on a hit and 2 when it cannot scan; either stops the commit.
+# This hook lives on the fork's agents branch only. A worktree made from upstream/master has no scripts/check-secrets.sh,
+# so there the hook runs the copy in the shared checkout, which is on agents.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+scanner=$root/scripts/check-secrets.sh
+if [[ ! -x $scanner ]]; then
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  scanner=${common%/.git}/scripts/check-secrets.sh
+fi
+if [[ ! -x $scanner ]]; then
+  echo "pre-commit: cannot find scripts/check-secrets.sh, in $root or the shared checkout (is it on the agents branch?)." >&2
+  exit 2
+fi
+exec "$scanner"
