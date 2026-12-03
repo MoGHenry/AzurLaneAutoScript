@@ -11,6 +11,7 @@ On a fresh clone, once:
 - Add `.claude/worktrees/`, `.claude/settings.local.json`, `.claude/notify.local.env`, `.claude/deploy-keep.local.txt` and `.claude/selfhost.local.env` to `.git/info/exclude`: `agents` keeps upstream's `.gitignore` as it is, so that merging upstream never conflicts on it.
 - Install `gh` and log in with `gh auth login`, and install `jq` and `pandoc`: the skills reach the tracker through `gh`, `scripts/check-gh-text.sh` uses all three, and without `jq` the guardrail hook (`.claude/hooks/block-dangerous-git.sh`) blocks every command that mentions git or runs `gh pr`, `gh api`, `gh repo` or `gh secret`. The hook's test also needs `node`.
 - For tests, Docker and the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile`: uv offers no Python 3.7. For in-game tests, `.claude/device.local.md` (in `.git/info/exclude`) holds the cloud phone's adb address, which this public fork does not commit.
+- For the self-hosted Alas, Docker Compose v2 (`docker compose`; on Ubuntu, `sudo apt install docker-compose-v2`), then `scripts/install-selfhost.sh` (`CONTEXT.md`, "Self-hosted Alas").
 
 ## Rules
 

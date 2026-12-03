@@ -86,6 +86,7 @@ Reproduce the bug's path instead of the smoke test where the issue gives one; th
 
 **Gotchas.**
 
+- `adb shell` reads stdin: in a command fed a script on stdin, such as the smoke test through `docker exec -i`, an `adb shell` before `python -` swallows the script and Python runs nothing. Use `adb shell -n` there.
 - The phone's foreground falls back to the hosted Alas's GUI, in `com.mmbox.xbrowser`, when Henry leaves the game. Alas then sees no known page and ends with `GameNotRunningError: Game died`. Bring the game forward first: `adb shell monkey -p com.YoStarJP.AzurLane -c android.intent.category.LAUNCHER 1`.
 - Use the `uiautomator2` screenshot method: 0.7–2.2 s a frame over the public link, against 2.3 s for `DroidCast_raw` and 3.9 s for `ADB_nc`. The cost is the transfer, not the capture (0.2 s on the device).
 - The first tap through uiautomator2 installs `app-uiautomator.apk` and its test apk, about 40 s, and atx-agent then restarts once or twice (`atx-agent has something wrong, auto recovering`). Later taps take seconds.
