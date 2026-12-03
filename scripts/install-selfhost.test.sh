@@ -56,7 +56,7 @@ fresh() {
     git push --quiet "$dir/fork.git" deploy
   )
   export SELFHOST_REPO=$dir/fork.git SELFHOST_DIR=$dir/alas SELFHOST_ENV=$dir/selfhost.local.env
-  export FAKE_DOCKER_LOG=$dir/docker.log
+  export FAKE_DOCKER_LOG=$dir/docker.log SELFHOST_BACKUP=$dir/backup
 }
 
 # setting <key>: the value of <key> in the Alas checkout's config/deploy.yaml.
@@ -80,6 +80,7 @@ check "first run: the GUI's password is the env file's" "'$password'" "$(setting
 check "first run: the GUI listens on every address inside the container" "0.0.0.0" "$(setting WebuiHost)"
 check "first run: the GUI is in Chinese" "zh-CN" "$(setting Language)"
 check "first run: Alas restarts for updates at 05:30, after the deploy rebuild" "05:30" "$(setting AutoRestartTime)"
+check "first run: the GUI starts the instance alas when it starts, after a boot too" "'[\"alas\"]'" "$(setting Run)"
 check "first run: the compose file is started on the checkout, without the tunnel" \
   "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN= compose -f $checkout/selfhost/compose.yaml up -d" "$(cat "$FAKE_DOCKER_LOG")"
 
@@ -89,13 +90,14 @@ fresh rerun
 "$install" >/dev/null 2>&1
 password=$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")
 echo "left by Alas" >"$SELFHOST_DIR/config/alas.json"
-sed -i -E 's/^( *Theme:).*/\1 dark/; s/^( *Branch:).*/\1 master/' "$SELFHOST_DIR/config/deploy.yaml"
+sed -i -E 's/^( *Theme:).*/\1 dark/; s/^( *Branch:).*/\1 master/; s/^( *Run:).*/\1 null/' "$SELFHOST_DIR/config/deploy.yaml"
 "$install" >/dev/null 2>&1
 check "rerun: the password stays" "$password" "$(sed -nE 's/^ALAS_PASSWORD=//p' "$SELFHOST_ENV")"
 check "rerun: the GUI's password stays" "'$password'" "$(setting Password)"
 check "rerun: the checkout's files stay" "left by Alas" "$(cat "$SELFHOST_DIR/config/alas.json")"
 check "rerun: a setting changed in the GUI stays" "dark" "$(setting Theme)"
 check "rerun: Branch goes back to deploy" "deploy" "$(setting Branch)"
+check "rerun: Run goes back to alas" "'[\"alas\"]'" "$(setting Run)"
 check "rerun: the compose file is started each time" "2" "$(grep -c ' compose ' "$FAKE_DOCKER_LOG")"
 
 # A password already in the env file is the GUI's.
@@ -131,6 +133,22 @@ check "tunnel: the compose file is started with the tunnel, given the token" \
   "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN=fake-tunnel-token compose -f $checkout/selfhost/compose.yaml"\
 " --profile tunnel up -d" \
   "$(grep ' compose ' "$FAKE_DOCKER_LOG")"
+
+# While the hosted Alas runs (scripts/selfhost.sh backup), the Alas container stays stopped; the tunnel still starts.
+fresh backup
+echo "TUNNEL_TOKEN=fake-tunnel-token" >"$SELFHOST_ENV"
+echo "2026-12-03 17:00:00" >"$SELFHOST_BACKUP"
+"$install" >/dev/null 2>&1
+check "backup: only the tunnel is started" \
+  "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN=fake-tunnel-token compose -f $checkout/selfhost/compose.yaml"\
+" --profile tunnel up -d tunnel" \
+  "$(grep ' compose ' "$FAKE_DOCKER_LOG")"
+check "backup: the deploy settings are written all the same" "deploy" "$(setting Branch)"
+
+fresh backup-no-tunnel
+echo "2026-12-03 17:00:00" >"$SELFHOST_BACKUP"
+"$install" >/dev/null 2>&1
+check "backup, no tunnel: nothing is started" 0 "$(cat "$FAKE_DOCKER_LOG" 2>/dev/null | grep -c ' compose ')"
 
 echo "install-selfhost.test: $passed passed, $failed failed"
 [[ $failed == 0 ]]

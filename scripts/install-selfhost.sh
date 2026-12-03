@@ -11,12 +11,16 @@
 #      never this one, since Alas resets it hard on each update;
 #   3. writes the checkout's config/deploy.yaml, from upstream's docker template the first time: the fork's
 #      repository and deploy branch, AutoUpdate on, the password, the GUI on 0.0.0.0 inside the container (compose
-#      publishes it on 127.0.0.1 only), in Chinese, and restarting for updates at 05:30, after the 05:00 deploy
-#      rebuild. Its other settings are left as they are. Alas runs as root and rewrites the file on startup, so
-#      config/ is chowned back from the image first when this user cannot write it or the file;
+#      publishes it on 127.0.0.1 only), in Chinese, restarting for updates at 05:30, after the 05:00 deploy
+#      rebuild, and running the instance alas whenever the GUI starts, after a boot too: Run names alas alone, so an
+#      instance added there in the GUI goes on a rerun. The GUI reads Run when it starts, and again when it restarts
+#      itself after an update, so a change to it waits for one of those. Its other settings are left as they are.
+#      Alas runs as root and rewrites the file on startup, so config/ is chowned back from the image first when this
+#      user cannot write it or the file;
 #   4. starts selfhost/compose.yaml on the checkout, which needs the alas:py37 image (CONTEXT.md, "pytest"); with
 #      TUNNEL_TOKEN= in the local env file, its tunnel profile too: cloudflared, carrying alas.moghenry.com to the GUI
-#      (CONTEXT.md, "Self-hosted Alas").
+#      (CONTEXT.md, "Self-hosted Alas"). While the hosted Alas runs, the tunnel alone: the Alas container stays
+#      stopped until scripts/selfhost.sh resume.
 #
 # Alas's updater fetches the branch and resets hard onto it, so it follows the daily force push (ADR-0001).
 #
@@ -26,6 +30,8 @@
 #   SELFHOST_BRANCH  its branch, deploy
 #   SELFHOST_ENV     the local env file holding ALAS_PASSWORD=, ALAS_PASSWORD_HENRY= and TUNNEL_TOKEN=:
 #                    .claude/selfhost.local.env in the shared checkout, which .git/info/exclude keeps out of git
+#   SELFHOST_BACKUP  present while the hosted Alas runs, ~/.local/state/alas-fork/selfhost.backup, which
+#                    scripts/selfhost.sh backup makes and resume drops
 
 set -euo pipefail
 
@@ -35,6 +41,7 @@ dir=${SELFHOST_DIR:-$HOME/alas-selfhost}
 repo=${SELFHOST_REPO:-https://github.com/MoGHenry/AzurLaneAutoScript}
 branch=${SELFHOST_BRANCH:-deploy}
 env_file=${SELFHOST_ENV:-$checkout/.claude/selfhost.local.env}
+backup_file=${SELFHOST_BACKUP:-${XDG_STATE_HOME:-$HOME/.local/state}/alas-fork/selfhost.backup}
 
 say() { echo "install-selfhost: $*" >&2; }
 
@@ -76,9 +83,17 @@ set_key Password "$(yaml_quote "${henry:-$password}")"
 set_key WebuiHost 0.0.0.0
 set_key Language zh-CN
 set_key AutoRestartTime 05:30
+set_key Run "'[\"alas\"]'"
 
 tunnel=$(sed -nE 's/^TUNNEL_TOKEN=//p' "$env_file")
 profile=()
 [[ -z $tunnel ]] || profile=(--profile tunnel)
+if [[ -e $backup_file ]]; then
+  # The hosted Alas runs: leave the Alas container stopped.
+  [[ -z $tunnel ]] ||
+    ALAS_DIR=$dir TUNNEL_TOKEN=$tunnel docker compose -f "$checkout/selfhost/compose.yaml" "${profile[@]}" up -d tunnel
+  say "the hosted Alas runs (scripts/selfhost.sh backup): the self-hosted one is left stopped"
+  exit 0
+fi
 ALAS_DIR=$dir TUNNEL_TOKEN=$tunnel docker compose -f "$checkout/selfhost/compose.yaml" "${profile[@]}" up -d
 say "Alas is at http://127.0.0.1:22267${tunnel:+, and outside through the tunnel}"

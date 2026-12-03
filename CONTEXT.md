@@ -9,7 +9,7 @@ Henry's 星界云 Android instance running the JP client, reached over public ad
 _Avoid_: emulator, device (when this one is meant)
 
 **Hosted Alas** (托管 Alas):
-The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code.
+The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code. The backup since the switch of 2026-12-03: stopped, and started by Henry only when the self-hosted Alas cannot run ("Switching").
 
 **Self-hosted Alas** (自建 Alas):
 The Alas Henry runs day to day: a Docker container on this desktop, connected to the cloud phone over adb, its GUI at `alas.moghenry.com` behind Cloudflare Access. It runs the fork's **deploy branch**, so fixes run before upstream merges them. It and the hosted Alas never run at once.
@@ -42,12 +42,30 @@ The container `alas-selfhost`, from `selfhost/compose.yaml`, runs the `alas:py37
 - **From outside**: `https://alas.moghenry.com`, through the Cloudflare named tunnel `alas-selfhost`, which the container `alas-tunnel` runs: the compose file's `tunnel` profile, which the install script starts when `.claude/selfhost.local.env` holds the tunnel's `TUNNEL_TOKEN`. The tunnel is managed in Cloudflare, not in this repo: its route, `alas.moghenry.com` to `http://alas:22267`, and the hostname's DNS record are set there. In front of it is the Cloudflare Access application `alas-selfhost`: only Henry's email gets in, by a one-time code mailed to it, for 24 hours.
 - **The tunnel's state**: `docker ps --filter name=alas-tunnel`, and `docker logs alas-tunnel 2>&1 | grep 'Registered tunnel connection'`, one line per connection to Cloudflare; in the Cloudflare dashboard, Networking → Tunnels shows `alas-selfhost` as healthy, and Zero Trust → Access → Applications holds its login. From anywhere, `curl -sI https://alas.moghenry.com` answers a redirect to the Access login, never the GUI itself. A leaked token is replaced with **Rotate token** on the tunnel's page; the new one goes in the env file, and the install script runs again.
 - **Updates**: Alas checks `deploy` every 5 minutes and restarts onto it at 05:30 desktop time, after the 05:00 rebuild. It resets hard onto the force-pushed branch; a rebuild that only drops commits, with no new ones, looks like no update to it until the next one.
+- **The instance** `alas`, `config/alas.json`, is the hosted Alas's config, exported on 2026-12-03 and copied in as it was, but for two settings: `Emulator.Serial`, the cloud phone's adb address over the public link, and `Emulator.ScreenshotMethod`, `uiautomator2` (see "Gotchas"). The GUI starts it whenever the container starts, after a boot too: `deploy.yaml`'s `Run: '["alas"]'`, which the install script writes, and which the GUI reads when it starts and when it restarts itself after an update. Alas's own OnePush, `Error.OnePushConfig`, is set to Server酱 Turbo with the same SendKey as `scripts/notify.sh`. It sends a message titled `Alas <alas> crashed` when Alas stops on an error: an unknown game page, a `ScriptError`, a request for human takeover, an unexpected exception, or a task failing 3 times in a row. An error Alas recovers from by restarting the game sends nothing.
 - **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`, which upstream's `.gitignore` keeps out of the checkout's git, as it does `config/deploy.yaml` and its password. The container runs its own adb, from this desktop's IP.
 - **Smoke test on it**, its Alas idle (`scripts/selfhost.sh status`) and the hosted Alas stopped: `docker exec -i alas-selfhost bash -c 'adb connect "$0" >/dev/null && python - "$0" uiautomator2 5' <serial> <scripts/smoke_ingame.py`, then `docker exec alas-selfhost rm config/smoke.json`, or the GUI lists `smoke` as an instance.
 - The container runs as root, so Alas's own writes in `~/alas-selfhost` are root-owned, `config/deploy.yaml` among them; the script chowns `config/` back before writing it.
-- **Stop, start, status**: `scripts/selfhost.sh stop|start|status`, from the shared checkout, for a session's in-game test; "In-game testing" says when, its header how it decides.
+- **Stop, start, status**: `scripts/selfhost.sh stop|start|status`, from the shared checkout, for a session's in-game test, and `backup|resume` to switch to the hosted Alas and back; "In-game testing" and "Switching" say when, its header how it decides.
 - **Health check**: `scripts/health-check.sh`, every 10 minutes by a systemd user timer that `scripts/install-health-timer.sh` installs, once per machine. It checks that the public IP is still the whitelisted one, that the container's adb reaches the cloud phone, that the container runs and that the GUI answers, and sends WeChat once when one goes wrong and once when it comes right; its header says which checks it skips when. It reads `WHITELIST_IP=` and `ADB_SERIAL=` from `.claude/selfhost.local.env`: when Henry whitelists a new IP, change `WHITELIST_IP` there too. What it last told him is in `~/.local/state/alas-fork/health.state`. `scripts/selfhost.sh` stops and starts the timer with the container; before stopping the container any other way, `systemctl --user stop alas-health-check.timer`, and start it again after; `journalctl --user -u alas-health-check.service` shows its runs.
 - **External watchdog**: the Cloudflare Worker `alas-watchdog`, from `selfhost/watchdog/`, runs every hour on the hour, outside this desktop, so it speaks when the desktop is off or offline and the health check with it. It asks the Cloudflare API whether the tunnel `alas-selfhost` has connections, and sends WeChat once when it has none and once when it has them again. A status it cannot read, most often an expired `CF_API_TOKEN`, sends no WeChat: it files one issue on the fork, and closes it once it reads again. Its header in `src/index.js` lists the secrets, set with `npx wrangler@4 secret put <name>` from that directory; none is in the repo. Its state is in the KV namespace `alas-watchdog-state`, its runs under the Worker's Observability → Logs in the dashboard. Tests: `node --test selfhost/watchdog/watchdog.test.js`. Deploy: `npx wrangler@4 deploy` from that directory.
+
+## Switching
+
+The hosted and the self-hosted Alas never run at once: two fight over the game. `scripts/selfhost.sh backup` and `resume` switch, from the shared checkout; its header says what each does.
+
+**Back to the hosted Alas**, when the self-hosted one cannot run (say, the deploy branch broken):
+
+1. `scripts/selfhost.sh backup`. Like `stop`, it waits until `alas` is between tasks, at 主界面. It then disables the health check's timer and stops the container, so that a boot brings neither back, records that the hosted Alas runs, and tells Henry on WeChat to start it. While that record is there, `scripts/selfhost.sh start` and `scripts/install-selfhost.sh` leave the container stopped, and `status` adds a `backup:` line.
+2. Henry starts the hosted Alas from its GUI. Settings changed in the self-hosted GUI since the last switch are not in the hosted one: copy them across by hand, or export `config/alas.json` and import it there, with `Emulator.Serial` and `Emulator.ScreenshotMethod` set to the hosted values, `127.0.0.1:5555` and `DroidCast_raw`.
+
+**To the self-hosted Alas** (the usual state):
+
+1. Henry stops the hosted Alas at 主界面; its GUI shows 闲置 and its log ends `Manual stop`. If his settings changed there, his export goes in `config/alas.json`, with `Emulator.Serial` set to the cloud phone's adb address (`ADB_SERIAL=` in `.claude/selfhost.local.env`) and `Emulator.ScreenshotMethod` to `uiautomator2`.
+2. `scripts/selfhost.sh resume`, which needs the record of a `backup`: it starts the container, or restarts it so that the GUI reads `Run` again, enables the health check's timer, drops the record, and tells Henry.
+3. `scripts/selfhost.sh status` says `busy` or `waiting` for `alas`; the GUI shows 运行中.
+
+**The desktop off**: nothing on it can switch then, and when it boots, Docker brings the container back with `alas` running. Henry keeps it on, and handles this himself: after a reboot while the hosted Alas runs, he stops the self-hosted one by hand. With the record of a `backup` there, `status` then says both run, and `scripts/selfhost.sh backup` stops the self-hosted one at once, mid-task or not. When he gives up the self-hosted Alas for good, he clears it.
 
 ## pytest
 
@@ -85,7 +103,7 @@ SERIAL=<host:port> scripts/devrec.sh stop <local dir>
 
 Reproduce the bug's path instead of the smoke test where the issue gives one; the log and the recording are the evidence for the PR's description.
 
-**After.** Bring the game back to 主界面, then `scripts/selfhost.sh start`: it starts the container and the health check, and tells Henry. An instance's scheduler runs again only if `config/deploy.yaml`'s `Run` names it; when it ran before the stop and `Run` does not, the WeChat message asks Henry to start it in the GUI. Leave the hosted Alas stopped: Henry restarts it himself, if he had it running.
+**After.** Bring the game back to 主界面, then `scripts/selfhost.sh start`: it starts the container and the health check, and tells Henry. An instance's scheduler runs again only if `config/deploy.yaml`'s `Run` names it; when it ran before the stop and `Run` does not, the WeChat message asks Henry to start it in the GUI. Leave the hosted Alas stopped: Henry restarts it himself, if he had it running. While the hosted Alas runs instead ("Switching"), `stop` finds the container stopped already and `start` leaves it so.
 
 **The device** (these change; check with Henry when one fails):
 
