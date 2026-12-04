@@ -46,6 +46,10 @@ class SwitchAutoSearch(Switch):
         if not title:
             if main.appear(AUTO_SEARCH_TITLE3, offset=(20, 20)):
                 title = AUTO_SEARCH_TITLE3
+        # [JP] darker title background on map preparation with HANDOVER, in the selectable rerun of event_20250227
+        if not title:
+            if main.appear(AUTO_SEARCH_TITLE4, offset=(20, 20)):
+                title = AUTO_SEARCH_TITLE4
         if not title:
             return 'unknown'
         # find check area to the right of title
