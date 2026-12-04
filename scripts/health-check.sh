@@ -93,9 +93,9 @@ fi
 container_was=${state[container]:-ok}
 running=$(docker inspect --format '{{.State.Running}}' "$container" 2>/dev/null) || running=
 if [[ $running == true ]]; then
-  report container ok "自建 Alas 容器恢复" "容器 $container 又在跑了。"
+  report container ok "本地 Alas 容器恢复" "容器 $container 又在跑了。"
 else
-  report container stopped "自建 Alas 容器没在跑" \
+  report container stopped "本地 Alas 容器没在跑" \
     "容器 $container 停了：Alas 没在跑。查 docker ps -a 和 docker logs $container。"
 fi
 

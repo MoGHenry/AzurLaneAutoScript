@@ -146,7 +146,7 @@ stop() {
   systemctl --user stop "$health_timer" || say "could not stop $health_timer; it will report the container stopped"
   docker stop "$container" >/dev/null
   echo "stopped $container; it was $(oneline "$now")"
-  tell "自建 Alas 停了：session 在测试" \
+  tell "本地 Alas 停了：session 在测试" \
     "session 要在云手机上做游戏内测试，停了容器 $container 和健康检查。停之前：${now//$'\n'/；}。测完会在主界面重启它。" \
     "$container is stopped"
 }
@@ -177,7 +177,7 @@ start() {
   done
   body="session 测完了，游戏在主界面；容器 $container 和健康检查又在跑了。"
   [[ -z $unnamed ]] || body+="停之前 $unnamed 在跑，但 deploy.yaml 的 Run 没写它，调度器不会自己起来：去 GUI 点启动。"
-  tell "自建 Alas 重启了" "$body" "$container is started"
+  tell "本地 Alas 重启了" "$body" "$container is started"
 }
 
 backup() {
@@ -199,8 +199,8 @@ backup() {
   [[ $now == stopped:* ]] || docker stop "$container" >/dev/null
   rm -f "$state_file"
   echo "stopped $container for the hosted Alas"
-  tell "切回托管 Alas" \
-    "自建 Alas 停了：容器 $container 和健康检查都停着，开机也不会起来。现在去托管 Alas 的 GUI 启动它。切回自建时让 session 跑 scripts/selfhost.sh resume。" \
+  tell "切回云 Alas" \
+    "本地 Alas 停了：容器 $container 和健康检查都停着，开机也不会起来。现在去云 Alas 的 GUI 启动它。切回本地时让 session 跑 scripts/selfhost.sh resume。" \
     "$container is stopped for the hosted Alas"
 }
 
@@ -218,7 +218,7 @@ resume() {
   systemctl --user enable --now "$health_timer" || say "could not enable $health_timer"
   rm -f "$backup_file" "$state_file"
   echo "started $container"
-  tell "自建 Alas 接手" "容器 $container 和健康检查又在跑了，调度器跟着 deploy.yaml 的 Run 起来。托管 Alas 应已停着。" \
+  tell "本地 Alas 接手" "容器 $container 和健康检查又在跑了，调度器跟着 deploy.yaml 的 Run 起来。云 Alas 应已停着。" \
     "$container is started"
 }
 

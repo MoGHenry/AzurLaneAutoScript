@@ -126,21 +126,21 @@ reset
 export FAKE_RUNNING=false FAKE_GUI=down FAKE_ADB=$ADB_REFUSED
 run
 check "container stopped: one notification, not one each for adb and the GUI too" \
-  "自建 Alas 容器没在跑 | 容器 alas-selfhost 停了：Alas 没在跑。查 docker ps -a 和 docker logs alas-selfhost。" "$(sent)"
+  "本地 Alas 容器没在跑 | 容器 alas-selfhost 停了：Alas 没在跑。查 docker ps -a 和 docker logs alas-selfhost。" "$(sent)"
 check "container stopped: adb is not tried in it" no "$(adb_tried)"
 run
 check "container still stopped, next check: sends nothing" none "$(sent)"
 export FAKE_RUNNING=true FAKE_ADB=$ADB_OK
 run
 check "container back, its GUI still starting: only the container's recovery, the GUI waits a check" \
-  "自建 Alas 容器恢复 | 容器 alas-selfhost 又在跑了。" "$(sent)"
+  "本地 Alas 容器恢复 | 容器 alas-selfhost 又在跑了。" "$(sent)"
 run
 check "container back, GUI still silent a check later: notified then" 1 "$(sent | grep -c '^Alas GUI 没有应答')"
 
 reset
 export FAKE_RUNNING=
 run
-check "container missing, docker inspect prints nothing: counts as stopped" 1 "$(sent | grep -c '^自建 Alas 容器没在跑')"
+check "container missing, docker inspect prints nothing: counts as stopped" 1 "$(sent | grep -c '^本地 Alas 容器没在跑')"
 
 # --- adb ----------------------------------------------------------------------
 reset
@@ -192,7 +192,7 @@ check "the notification fails: exits 1" 1 $?
 sent >/dev/null
 export FAKE_NOTIFY_RC=0
 run
-check "the notification failed last time: sent again" 1 "$(sent | grep -c '^自建 Alas 容器没在跑')"
+check "the notification failed last time: sent again" 1 "$(sent | grep -c '^本地 Alas 容器没在跑')"
 run
 check "then sent: not again" none "$(sent)"
 

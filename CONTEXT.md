@@ -8,12 +8,16 @@ What this fork has learnt about testing Alas, and the words it uses for it. Read
 Henry's 星界云 Android instance running the JP client, reached over public adb. The only device sessions test on.
 _Avoid_: emulator, device (when this one is meant)
 
-**Hosted Alas** (托管 Alas):
+**Hosted Alas** (云 Alas):
 The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code. The backup since the switch of 2026-12-03: stopped, and started by Henry only when the self-hosted Alas cannot run ("Switching").
 
-**Self-hosted Alas** (自建 Alas):
-The Alas Henry runs day to day: a Docker container on this desktop, connected to the cloud phone over adb, its GUI at `alas.moghenry.com` behind Cloudflare Access. It runs the fork's **deploy branch**, so fixes run before upstream merges them. It and the hosted Alas never run at once.
+**Self-hosted Alas** (本地 Alas):
+The Alas Henry ran day to day until the phone Alas replaced it on 2026-12-04, and now stopped: a Docker container on this desktop, connected to the cloud phone over adb, its GUI then at `alas.moghenry.com` behind Cloudflare Access. It runs the fork's **deploy branch**, so fixes run before upstream merges them. It and the hosted Alas never run at once.
 _Avoid_: Docker Alas
+
+**Phone Alas** (手机 Alas):
+The Alas Henry runs day to day since 2026-12-04: inside the cloud phone itself, in a Debian chroot, on the fork's **deploy branch**, its GUI at `alas.moghenry.com`. It replaced the self-hosted Alas, now stopped, as the one that plays.
+_Avoid_: cloud Alas (that is the hosted one)
 
 **Deploy branch**:
 The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs and the branches on the fork-only list merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
@@ -41,6 +45,24 @@ One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the p
 - A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR or the fork branch. Fix it on that branch, merging `upstream/master` in and regenerating what it generates, then rebuild.
 
 Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
+
+## Phone Alas
+
+The cloud phone (the 星界云 5G plan, x86_64, root adb shell) runs Alas in a chroot of the `python:3.7-slim-bookworm` image, with the same packages as the `alas:py37` image, at `/data/local/alas` on the phone. Its serial and the phone's own whitelisted IP are in `.claude/device.local.md`.
+
+- `/data/local/alas/chroot.sh <command…>` runs a command in the chroot, mounting `/proc`, `/sys`, `/dev` first; the mounts go with a reboot, and it remakes them. It sets `TZ=America/New_York`, the desktop's, so the 05:30 update restart follows the 05:00 deploy rebuild; `ALAS_ON_DEVICE=1`, which the fork-only branch `opt/droidcast-on-device-13` reads to take DroidCast frames from the phone's loopback (0.3 s a frame, against 1.6 s through adb); and the chroot's adb server on port 5038.
+- `/data/local/alas/alas-ctl.sh start|stop|status` starts, stops or reports the GUI (`python gui.py` in `/app/AzurLaneAutoScript`, which runs `deploy.yaml`'s `Run`, `["alas"]`) and cloudflared, which runs the tunnel `alas-selfhost` with the token in the chroot's `/root/tunnel.env` (mode 600). The chroot's `/etc/hosts` maps `alas` to 127.0.0.1, so the tunnel's route, `http://alas:22267`, lands on this GUI: nothing in Cloudflare changed. Output: `/data/local/alas/gui.out` and `tunnel.out`; Alas's own logs in the chroot's `/app/AzurLaneAutoScript/log/`.
+- The instance's `Emulator.Serial` is the phone's **public** adb address, and `ScreenshotMethod` `DroidCast_raw`. The phone's adbd answers only through its QEMU pipe, which 星界云 links to the public address: its local port 5037 drops every connection. So the phone's own IP must stay on the adb whitelist.
+- The desktop's GUI and tunnel containers stay stopped: a second tunnel connector would send part of the requests to a stopped Alas. `scripts/selfhost.sh start|resume` and `scripts/install-selfhost.sh` start both again; do not run them while the phone Alas plays.
+- From the desktop, the GUI without the tunnel: `adb -s <serial> forward tcp:22268 tcp:22267`, then `http://127.0.0.1:22268`.
+
+**After the cloud phone reboots** (Henry says so), nothing comes back by itself. With `ADB=~/.local/opt/platform-tools/adb` and the serial from `.claude/device.local.md`:
+
+1. `$ADB connect <serial>`. A refused connection means this machine's IP changed: ask Henry to whitelist the new one.
+2. `$ADB -s <serial> shell -n 'ls /data/local/alas/alas-ctl.sh'`. Missing means 星界云 reset the phone and the install is gone: tell Henry; it needs installing again.
+3. `$ADB -s <serial> shell -n 'sh /data/local/alas/alas-ctl.sh start'`. It prints `gui: running …` and `tunnel: running …`; it starts only what is not running, so running it twice is safe.
+4. Check: `$ADB -s <serial> shell -n 'tail -3 /data/local/alas/tunnel.out'` shows new `Registered tunnel connection` lines; `curl -sI https://alas.moghenry.com` answers a 302 to the Access login; after a minute, `$ADB -s <serial> shell -n 'tail -5 /data/local/alas/gui.out'` shows Alas working, not a traceback. Alas starts the game itself if it is not running.
+5. Tell Henry what it printed. If the GUI fails, `gui.out` says why.
 
 ## Self-hosted Alas
 
