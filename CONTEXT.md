@@ -16,10 +16,17 @@ The Alas Henry runs day to day: a Docker container on this desktop, connected to
 _Avoid_: Docker Alas
 
 **Deploy branch**:
-The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
+The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs and the branches on the fork-only list merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
 
 **Keep list** (保留清单):
 The upstream PRs closed unmerged that the deploy branch still carries, one number a line, in a local file never committed. A PR goes on it when upstream closes it; it leaves when Henry drops it.
+
+**Fork-only list** (自用分支清单):
+The fork branches that the deploy branch also merges, one name a line, in a local file that is never committed. Each branch holds a temporary change Henry wants only for himself and never offers upstream, such as one for a selectable rerun. A branch leaves the list when its cleanup issue is done.
+
+**Selectable rerun** (自选复刻):
+A rerun the player chooses from several past events on the game's rerun-select page (`RERUN_SELECT_CHECK`). Once chosen, it is entered like a live event and its stages come from the original event's `campaign/event_*` folder. Upstream only dismisses the page and does not support entering the rerun.
+_Avoid_: war archives (作战档案), which is the permanent replay of old events and uses data keys
 
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
@@ -30,7 +37,8 @@ One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the p
 
 - **Rebuild now**, say for a PR just opened: `systemctl --user start alas-deploy-rebuild.service`, then `journalctl --user -u alas-deploy-rebuild.service -n 50` for what it did.
 - **Drop a kept PR** when Henry says so: delete its line from `.claude/deploy-keep.local.txt` in the shared checkout, and rebuild. Keeping it needs nothing.
-- A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR. Fix it on the PR's branch, then rebuild.
+- **Add a fork-only branch**: push the branch, from `upstream/master`, to the fork, write its name on a line of `.claude/deploy-fork-only.local.txt` in the shared checkout, and rebuild. **Drop it**: delete the line, and rebuild. A listed branch the fork lacks fails the rebuild.
+- A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR or the fork branch. Fix it on that branch, merging `upstream/master` in and regenerating what it generates, then rebuild.
 
 Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
 

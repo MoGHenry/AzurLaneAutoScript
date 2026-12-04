@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
 # Rebuilds the fork's deploy branch, which the self-hosted Alas updates from: upstream/master with each of Henry's
-# open upstream PRs merged in, in PR number order (ADR-0001). A systemd timer runs it daily; run it by hand from the
-# shared checkout so a PR just opened need not wait a day:
+# open upstream PRs merged in, in PR number order, then each branch on the fork-only list, in the list's order
+# (ADR-0001). A systemd timer runs it daily; run it by hand from the shared checkout so a PR just opened need not wait
+# a day:
 #
 #   scripts/rebuild-deploy.sh
 #
 # The merges are made with `git merge-tree` and `git commit-tree`, on objects only: no working tree is touched, so it
-# runs safely in the shared checkout while sessions work there. Each merge's subject records why the PR is in:
-# "Deploy: merge upstream PR <n>" for one open at the time, "Deploy: keep closed upstream PR <n>" for one on the keep
-# list. The next rebuild reads the first back from the fork's deploy branch, to tell which PRs were in as open last
-# time; the keep list, a local file this script appends to, says which closed ones stay:
+# runs safely in the shared checkout while sessions work there. Each merge's subject records why it is in: "Deploy:
+# merge upstream PR <n>" for a PR open at the time, "Deploy: keep closed upstream PR <n>" for one on the keep list,
+# "Deploy: merge fork branch <name>" for a branch on the fork-only list. The next rebuild reads the first back from the
+# fork's deploy branch, to tell which PRs were in as open last time; the keep list, a local file this script appends
+# to, says which closed ones stay:
 #
 #   - a PR merged last time as open and now not open: if upstream merged it, it drops out silently; if upstream closed
 #     it unmerged, its number goes on the keep list, Henry is notified to keep or drop it, and it stays in.
 #   - a PR on the keep list stays in until Henry deletes its line there.
 #
+# The fork-only list, a local file this script only reads, names the fork branches that carry a change Henry keeps
+# for himself and never offers upstream, such as one for a selectable rerun: one branch name a line, # comments. Each
+# rebuild merges what it lists then, after the PRs, fetched from the fork's refs/heads/<name>; nothing is read back
+# from the deploy branch. A branch leaves when Henry deletes its line, and no file, or one of comments only, merges
+# none. A listed branch the fork lacks fails the rebuild, rather than dropping out unseen.
+#
 # A merge conflict, or any step that fails, gives up the whole rebuild: nothing is pushed, the fork's deploy branch
-# stays as it was, and Henry is notified, a conflict naming its PR. When the new tree and the merges' subjects are the
-# deploy branch's, nothing is pushed either, so Alas sees no update.
+# stays as it was, and Henry is notified, a conflict naming its PR or fork branch. When the new tree and the merges'
+# subjects are the deploy branch's, nothing is pushed either, so Alas sees no update.
 #
 # Settings, by environment:
 #   DEPLOY_BRANCH         the fork's branch, deploy
@@ -26,6 +34,8 @@
 #   DEPLOY_UPSTREAM_REPO  the upstream repository for gh, LmeSzinc/AzurLaneAutoScript
 #   DEPLOY_KEEP           the keep list, one PR number a line, # comments: .claude/deploy-keep.local.txt in the
 #                         shared checkout, which .git/info/exclude keeps out of git
+#   DEPLOY_FORK_ONLY      the fork-only list, one branch name a line, # comments: .claude/deploy-fork-only.local.txt
+#                         in the shared checkout, which .git/info/exclude keeps out of git
 #   DEPLOY_NOTIFY         the notify command, scripts/notify.sh beside this one
 #
 # It exits 0 once the fork's deploy branch is the rebuilt one, or already had its tree and merges; otherwise 1.
@@ -39,10 +49,12 @@ upstream=${DEPLOY_UPSTREAM:-upstream}
 fork=${DEPLOY_FORK:-origin}
 upstream_repo=${DEPLOY_UPSTREAM_REPO:-LmeSzinc/AzurLaneAutoScript}
 keep=${DEPLOY_KEEP:-$checkout/.claude/deploy-keep.local.txt}
+fork_only=${DEPLOY_FORK_ONLY:-$checkout/.claude/deploy-fork-only.local.txt}
 notify=${DEPLOY_NOTIFY:-$here/notify.sh}
 
 MERGE_SUBJECT='Deploy: merge upstream PR'
 KEEP_SUBJECT='Deploy: keep closed upstream PR'
+FORK_SUBJECT='Deploy: merge fork branch'
 
 say() { echo "rebuild-deploy: $*" >&2; }
 
@@ -94,6 +106,10 @@ if [[ -n $old ]]; then
   record "$old" | sed -n "s/^$MERGE_SUBJECT \([0-9][0-9]*\)\$/\1/p" >"$work/last-open"
 fi
 
+# The fork-only list's branch names, in its order; no file is an empty list.
+: >"$work/fork-only"
+[[ ! -e $fork_only ]] || sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$fork_only" >"$work/fork-only"
+
 listed() { grep -qx "$1" "$2"; }
 
 while read -r n; do
@@ -114,23 +130,37 @@ done <"$work/last-open"
 
 # --- The rebuild -----------------------------------------------------------
 
+# merge_in <head> <subject> <what> [<link>]: merges <head> onto $tip; <what> names it when it fails.
+merge_in() {
+  local merged=0 tree
+  # merge-tree exits 1 on a conflict, and above 1 when it could not merge at all.
+  tree=$(git merge-tree --write-tree --no-messages "$tip" "$1") || merged=$?
+  ((merged != 1)) || fail "合入 $3 时冲突，放弃整次重建。${4:-}"
+  ((merged == 0)) || fail "git merge-tree 合不了 $3（退出码 $merged）。"
+  tip=$(git commit-tree "${tree%%$'\n'*}" -p "$tip" -p "$1" -m "$2" -m "Head: $1")
+}
+
 tip=$upstream_master
 while read -r n; do
   if listed "$n" "$work/open"; then subject="$MERGE_SUBJECT $n"; else subject="$KEEP_SUBJECT $n"; fi
   git fetch --quiet "$upstream" "+refs/pull/$n/head:$refs/$n" || fail "fetch PR $n 的头失败。"
-  head=$(git rev-parse --verify "$refs/$n^{commit}")
-  # merge-tree exits 1 on a conflict, and above 1 when it could not merge at all.
-  merged=0
-  tree=$(git merge-tree --write-tree --no-messages "$tip" "$head") || merged=$?
-  ((merged != 1)) || fail "合入 PR $n 时冲突，放弃整次重建。https://github.com/$upstream_repo/pull/$n"
-  ((merged == 0)) || fail "git merge-tree 合不了 PR $n（退出码 $merged）。"
-  tip=$(git commit-tree "${tree%%$'\n'*}" -p "$tip" -p "$head" -m "$subject" -m "Head: $head")
+  merge_in "$(git rev-parse --verify "$refs/$n^{commit}")" "$subject" "PR $n" \
+    "https://github.com/$upstream_repo/pull/$n"
   say "merged PR $n"
 done < <(sort -nu "$work/open" "$work/keep")
 
+# The fork-only list's branches, after the PRs, in the list's order. A branch missing from the fork fails the rebuild
+# rather than dropping out unseen.
+while read -r name; do
+  git fetch --quiet "$fork" "+refs/heads/$name:$refs/fork/$name" ||
+    fail "fork 上找不到自用分支 $name，或 fetch 失败，放弃整次重建。"
+  merge_in "$(git rev-parse --verify "$refs/fork/$name^{commit}")" "$FORK_SUBJECT $name" "自用分支 $name"
+  say "merged fork branch $name"
+done <"$work/fork-only"
+
 if [[ -n $old && $(git rev-parse "$tip^{tree}") == $(git rev-parse "$old^{tree}") &&
   $(record "$tip") == $(record "$old") ]]; then
-  say "the deploy branch already has this tree and these PRs; nothing pushed"
+  say "the deploy branch already has this tree and these merges; nothing pushed"
   exit 0
 fi
 

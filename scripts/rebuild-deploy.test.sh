@@ -82,9 +82,23 @@ upstream_merges() {
     git push --quiet "$work/$1/upstream.git" master)
 }
 
-# run <case>: rebuilds in the case's clone; sets $status and $out.
+# fork_branch <case> <name> <file> <content>: a branch on the fork, from upstream's first commit, writing <file>.
+fork_branch() {
+  (cd "$work/$1/seed" && git switch --quiet -c "$2" "$(git rev-list --max-parents=0 master)" &&
+    echo "$4" >"$3" && git add "$3" && git commit --quiet -m "Add: $3 on $2" &&
+    git push --quiet "$work/$1/fork.git" "$2:refs/heads/$2")
+}
+
+# upstream_writes <case> <file> <content>: upstream commits <file> on master.
+upstream_writes() {
+  (cd "$work/$1/seed" && git switch --quiet master && echo "$3" >"$2" && git add "$2" &&
+    git commit --quiet -m "Upd: $2" && git push --quiet "$work/$1/upstream.git" master)
+}
+
+# run <case>: rebuilds in the case's clone; sets $status and $out. The fork-only list is $work/<case>/fork-only.txt,
+# absent until a case writes it.
 run() {
-  export FAKE_GH_DIR=$work/$1 DEPLOY_KEEP=$work/$1/keep.txt
+  export FAKE_GH_DIR=$work/$1 DEPLOY_KEEP=$work/$1/keep.txt DEPLOY_FORK_ONLY=$work/$1/fork-only.txt
   out=$(cd "$work/$1/clone" && "$rebuild" 2>&1)
   status=$?
 }
@@ -179,6 +193,58 @@ fresh empty >/dev/null
 run empty
 check "no open PR: exits 0" 0 "$status"
 check "no open PR: the deploy branch is upstream/master's content" "u" "$(files empty)"
+
+# --- The fork-only list: fork branches merged in after the PRs ----------------
+fresh forkonly >/dev/null
+echo 1 >"$work/forkonly/open"
+run forkonly
+first=$(deploy forkonly)
+printf '# comments only\n\n' >"$work/forkonly/fork-only.txt"
+run forkonly
+check "fork-only, only comments: exits 0" 0 "$status"
+check "fork-only, only comments: the deploy branch is not pushed again" "$first" "$(deploy forkonly)"
+: >"$work/forkonly/fork-only.txt"
+run forkonly
+check "fork-only, empty: the deploy branch is not pushed again" "$first" "$(deploy forkonly)"
+
+fork_branch forkonly rerun r rerun
+printf 'rerun  # this rerun\n' >"$work/forkonly/fork-only.txt"
+run forkonly
+check "fork-only: exits 0" 0 "$status"
+check "fork-only: the branch's file is on the deploy branch" "p1 r u" "$(files forkonly)"
+check "fork-only: merged after the PRs, its subject naming it a fork branch" \
+  "Deploy: merge fork branch rerun;Deploy: merge upstream PR 1" \
+  "$(git --git-dir="$work/forkonly/fork.git" log --format=%s --first-parent "$(upstream_master forkonly)..deploy" | paste -sd';' -)"
+check "fork-only: nothing is notified" "" "$(notified forkonly)"
+second=$(deploy forkonly)
+run forkonly
+check "fork-only, the next day: the deploy branch is not pushed again" "$second" "$(deploy forkonly)"
+
+: >"$work/forkonly/fork-only.txt"
+run forkonly
+check "fork-only, taken off the list: its file goes" "p1 u" "$(files forkonly)"
+
+# A fork branch that conflicts with upstream gives up the rebuild.
+fresh forkclash >/dev/null
+fork_branch forkclash clash u "the fork's u"
+run forkclash
+before=$(deploy forkclash)
+upstream_writes forkclash u "upstream's new u"
+echo clash >"$work/forkclash/fork-only.txt"
+run forkclash
+check "fork-only conflict: exits 1" 1 "$status"
+check "fork-only conflict: the fork's deploy branch is unchanged" "$before" "$(deploy forkclash)"
+check "fork-only conflict: the notification names the branch" 1 "$(grep -c 'clash' "$work/forkclash/notified")"
+
+# A listed branch missing from the fork gives up the rebuild too.
+fresh forkgone >/dev/null
+run forkgone
+before=$(deploy forkgone)
+echo gone >"$work/forkgone/fork-only.txt"
+run forkgone
+check "fork-only, no such branch: exits 1" 1 "$status"
+check "fork-only, no such branch: the fork's deploy branch is unchanged" "$before" "$(deploy forkgone)"
+check "fork-only, no such branch: the notification names it" 1 "$(grep -c 'gone' "$work/forkgone/notified")"
 
 echo "rebuild-deploy.test.sh: $passed passed, $failed failed"
 ((failed == 0))
