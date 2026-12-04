@@ -8,16 +8,16 @@ What this fork has learnt about testing Alas, and the words it uses for it. Read
 Henry's 星界云 Android instance running the JP client, reached over public adb. The only device sessions test on.
 _Avoid_: emulator, device (when this one is meant)
 
-**Hosted Alas** (云 Alas):
-The Alas instance 星界云 runs for the cloud phone, from its own network. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code. The backup since the switch of 2026-12-03: stopped, and started by Henry only when the self-hosted Alas cannot run ("Switching").
+**Hosted Alas** (旧 Alas):
+The Alas instance 星界云 runs for the old cloud phone, from its own network; the new one, since 2026-12-04, is the plain plan without it. It tracks upstream `master` and offers no repository or branch setting, so it cannot run this fork's code. The backup since the switch of 2026-12-03: stopped, and started by Henry only when the self-hosted Alas cannot run ("Switching").
 
 **Self-hosted Alas** (本地 Alas):
 The Alas Henry ran day to day until the phone Alas replaced it on 2026-12-04, and now stopped: a Docker container on this desktop, connected to the cloud phone over adb, its GUI then at `alas.moghenry.com` behind Cloudflare Access. It runs the fork's **deploy branch**, so fixes run before upstream merges them. It and the hosted Alas never run at once.
 _Avoid_: Docker Alas
 
-**Phone Alas** (手机 Alas):
+**Phone Alas** (新云 Alas):
 The Alas Henry runs day to day since 2026-12-04: inside the cloud phone itself, in a Debian chroot, on the fork's **deploy branch**, its GUI at `alas.moghenry.com`. It replaced the self-hosted Alas, now stopped, as the one that plays.
-_Avoid_: cloud Alas (that is the hosted one)
+_Avoid_: 云 Alas, which is kept for it once the hosted Alas is gone
 
 **Deploy branch**:
 The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs and the branches on the fork-only list merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).

@@ -258,7 +258,7 @@ world true "$WAITING"
 "$selfhost" backup >/dev/null 2>&1
 check "backup, Alas waiting: exits 0" 0 $?
 check "backup: disables the health check, then stops the container" "$BACKED" "$(calls)"
-want="切回云 Alas | 本地 Alas 停了：容器 alas-selfhost 和健康检查都停着，开机也不会起来。现在去云 Alas 的 GUI 启动它。"
+want="切回旧 Alas | 本地 Alas 停了：容器 alas-selfhost 和健康检查都停着，开机也不会起来。现在去旧 Alas 的 GUI 启动它。"
 want+="切回本地时让 session 跑 scripts/selfhost.sh resume。"
 check "backup: one notification, telling Henry to start the hosted Alas" "$want" "$(sent)"
 check "backup: status says stopped, and that the hosted Alas runs" \
@@ -297,7 +297,7 @@ export FAKE_PROBE="$LOG${TAB}2${TAB}$(line 'Scheduler: Start task `Commission`')
 "$selfhost" backup >/dev/null 2>&1
 check "backup, in backup with the container running: stops it at once, without waiting for the task" \
   "$BACKED" "$(calls)"
-check "backup, in backup with the container running: tells Henry" 1 "$(sent | grep -c '^切回云 Alas')"
+check "backup, in backup with the container running: tells Henry" 1 "$(sent | grep -c '^切回旧 Alas')"
 
 world false
 echo "2026-12-03 17:00:00" >"$work/backup"
@@ -318,7 +318,7 @@ rm -f "$work/calls" "$work/sent"
 "$selfhost" resume >/dev/null 2>&1
 check "resume, after backup: exits 0" 0 $?
 check "resume: starts the container, then enables the health check" "$RESUMED" "$(calls)"
-check "resume: one notification" "本地 Alas 接手 | 容器 alas-selfhost 和健康检查又在跑了，调度器跟着 deploy.yaml 的 Run 起来。云 Alas 应已停着。" "$(sent)"
+check "resume: one notification" "本地 Alas 接手 | 容器 alas-selfhost 和健康检查又在跑了，调度器跟着 deploy.yaml 的 Run 起来。旧 Alas 应已停着。" "$(sent)"
 check "resume: status no longer says backup" 0 "$("$selfhost" status 2>/dev/null | grep -c '^backup:')"
 rm -f "$work/calls"
 "$selfhost" start >/dev/null 2>&1

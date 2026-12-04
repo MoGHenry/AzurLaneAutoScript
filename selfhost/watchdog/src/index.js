@@ -21,7 +21,7 @@
 const MESSAGES = {
   down: [
     "alas-selfhost tunnel 掉线",
-    "Cloudflare 查到 tunnel 没有连接：台式机可能断电、断网，或 cloudflared 停了。需要的话启动云 Alas 顶上。",
+    "Cloudflare 查到 tunnel 没有连接：云手机可能重启了，或手机上的 cloudflared 停了。重启过的话告诉 session，按 CONTEXT.md 把新云 Alas 拉起来。",
   ],
   up: ["alas-selfhost tunnel 恢复", "tunnel 又连上 Cloudflare 了。"],
 };
