@@ -7,8 +7,8 @@ How a session works on an issue: which one, taking it, its worktree, branch and 
 | Branch | Where | Holds | Changes by |
 | --- | --- | --- | --- |
 | `master` | fork | a mirror of upstream's `master` | Henry, with `gh repo sync MoGHenry/AzurLaneAutoScript`; the guardrail hook refuses a push to it |
-| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `selfhost/`, `docs/agents/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
-| `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from `upstream/master`, with none of the agent config | the session that took the issue |
+| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `selfhost/`, `docs/agents/`, `docs/coding-standards/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
+| `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from upstream's base branch for it, with none of the agent config | the session that took the issue |
 
 The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` takes upstream in with `git fetch upstream && git merge upstream/master`, never a rebase, since it is pushed.
 
@@ -35,20 +35,20 @@ A session that stops before opening its PR gives the issue back: `--remove-assig
 
 ## Worktree and branch
 
-Each session works in a worktree of its own, from upstream's `master`:
+Each session works in a worktree of its own, from the upstream branch its PR will go to, `<base>`: `bug_fix` for a fix, `dev` for anything else (`docs/coding-standards/pull-requests.md`). Upstream's `master` is what users update to, and its maintainers ask a PR made against it to rebase or cherry-pick onto `bug_fix`.
 
 ```bash
 git fetch upstream
-git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> upstream/master
+git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> upstream/<base>
 ```
 
 `<checkout>` is the shared checkout's top directory, the parent of the `.git` that `git rev-parse --path-format=absolute --git-common-dir` prints from any worktree. EnterWorktree enters a path under `<checkout>/.claude/worktrees/` without a prompt, so the worktree goes there; `.git/info/exclude` keeps it out of `git status` (`CLAUDE.md`, "Setup"). Enter it with EnterWorktree's `path`.
 
-The worktree has none of the agent config, since `upstream/master` lacks it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
+The worktree has none of the agent config, since upstream's branches lack it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
 
 - The branch is `<type>/<slug>-<n>`: the change's kind in lower case (`fix`, `add`, `opt`, `refactor`), a short name and the fork issue's number, such as `fix/island-recipe-scroll-12`. Each issue has one branch and one PR.
-- A branch that falls behind upstream gets `upstream/master` merged in, never a rebase once pushed: the guardrail hook blocks force pushes. Conflicts go through the `resolving-merge-conflicts` skill. A PR merges `upstream/master` only when GitHub reports a conflict.
-- Commit subjects follow upstream's style, `Fix: …`, `Add: …`, `Opt: …`, `Upd: …`, `Refactor: …`, as `git log upstream/master` shows, in English. Commit messages and texts for GitHub are written to files first and passed with `git commit -F <file>` and `--body-file <file>`: the guardrail hook greps the whole Bash command, so a text that only mentions a command it blocks is blocked too.
+- A branch that falls behind upstream gets `upstream/<base>` merged in, never a rebase once pushed: the guardrail hook blocks force pushes. Conflicts go through the `resolving-merge-conflicts` skill. A PR merges `upstream/<base>` only when GitHub reports a conflict.
+- Commit subjects follow upstream's style, `Fix: …`, `Add: …`, `Opt: …`, `Upd: …`, `Refactor: …`, with `[JP]` or the like when one server changes, as `git log upstream/master` shows, in English, and with no body, as upstream writes none: no `Co-Authored-By` or session line either, since upstream closes PRs that read as a tool's (`docs/coding-standards/pull-requests.md`). Commit messages and texts for GitHub are written to files first and passed with `git commit -F <file>` and `--body-file <file>`: the guardrail hook greps the whole Bash command, so a text that only mentions a command it blocks is blocked too.
 - After upstream merges the PR, a session that is still open leaves the worktree with ExitWorktree's `keep` and removes it: `git worktree remove <checkout>/.claude/worktrees/<branch>`.
 
 ## Testing
@@ -63,7 +63,7 @@ The session opens its PR once the work is done and `/code-review` has run. It go
 
 ```bash
 git push -u origin <branch>
-gh pr create -R LmeSzinc/AzurLaneAutoScript --base master --head MoGHenry:<branch> --title "<subject>" --body-file <file>
+gh pr create -R LmeSzinc/AzurLaneAutoScript --base <base> --head MoGHenry:<branch> --title "<subject>" --body-file <file>
 ```
 
 Opening it is outward-facing, under Henry's name, so Henry sees the body first:
