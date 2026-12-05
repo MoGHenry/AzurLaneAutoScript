@@ -68,11 +68,11 @@ gh pr create -R LmeSzinc/AzurLaneAutoScript --base <base> --head MoGHenry:<branc
 
 Opening it is outward-facing, under Henry's name, so Henry sees the body first:
 
-1. The session writes the body with the `pr` skill, checks it with `scripts/check-gh-text.sh draft <file>`, renders it with the `show-me` skill, and asks one question, 「这份 PR 正文对吗？确认后我就 push、给上游开 PR。」, with two options: 「对，开 PR」 and 「先改几处」.
+1. The session writes the title and body with the `pr` skill, which ends with the `unslop` steps, checks it with `scripts/check-gh-text.sh draft <file>`, renders it with the `show-me` skill, and asks one question, 「这份 PR 正文对吗？确认后我就 push、给上游开 PR。」, with two options: 「对，开 PR」 and 「先改几处」.
 2. On 「对」, it pushes the branch, opens the PR, and runs `GH_REPO=LmeSzinc/AzurLaneAutoScript scripts/check-gh-text.sh posted <file> issue <PR number>`. Then it comments on the fork's issue with the PR's link and the `/code-review` reports, as the `pr` skill's "评审" says, and swaps the issue's `ready-for-agent` for `upstream-pr`.
 3. On 「先改几处」, Henry says what to change. The session changes it, sends it again with a 「这次改了什么」 section on top, and asks again; that section is not posted.
 
-Once the PR is open, pushes to its branch need no question; a change to its body and a comment on it, or a reply to an upstream reviewer, are shown to Henry first, the same way. A commit message that review finds wrong is fixed before the push with `scripts/reword-commit.sh <commit> <message file>`.
+Once the PR is open, pushes to its branch need no question; a change to its body and a comment on it, or a reply to an upstream reviewer, go through the `unslop` steps (`.claude/skills/unslop/SKILL.md`) and are shown to Henry first, the same way. A commit message that review finds wrong is fixed before the push with `scripts/reword-commit.sh <commit> <message file>`.
 
 No session merges a pull request: upstream's maintainers merge, and the guardrail hook refuses `gh pr merge` in every form. When upstream merges the PR, the session that is still open, or the next one Henry points at it, closes the fork's issue with the merge's link and removes the worktree. When upstream closes it unmerged, the issue goes back to Henry with what the reviewer said.
 

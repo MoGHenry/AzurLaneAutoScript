@@ -17,7 +17,7 @@ On a fresh clone, once:
 
 - Language: in repo files, new text is English; Chinese text stays Chinese, edits inside it too. Issues on the fork, PR bodies and review pages are in Chinese; commit subjects and PR titles are in English, in upstream's style (`Fix: …`, `Add: …`).
 - A PR to upstream carries only the change: no file of the agent config, and nothing about this fork's process in its body.
-- Anything posted on upstream, a PR, a comment or an issue, is shown to Henry first and posted on his 「对」. No session merges a pull request.
+- Anything posted on upstream, a PR, a comment or an issue, reads as Henry wrote it, since upstream closes PRs that read as a tool's: it goes through the `unslop` steps against upstream's profile, `.claude/skills/unslop/references/repos/LmeSzinc-AzurLaneAutoScript.md`, and is shown to Henry first and posted on his 「对」. No session merges a pull request.
 - Human review: use the `show-me` skill.
 - The cloud phone is Henry's game account: a session drives it only while no Alas runs on it, the self-hosted one stopped with `scripts/selfhost.sh stop` and the hosted one by Henry, and hands the game back at 主界面 (`CONTEXT.md`, "In-game testing").
 

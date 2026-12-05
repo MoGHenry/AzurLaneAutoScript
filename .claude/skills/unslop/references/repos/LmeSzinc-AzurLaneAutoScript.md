@@ -66,6 +66,7 @@ Cut, even when true and verified:
 - How the code works: function names, thresholds, pixel rows, the fallback for a skipped `.`, the >125 rule. The diff shows it.
 - Comparisons the maintainer didn't ask for (the dock reading unchanged on other screens), counts of runs or lines, and lists of what wasn't covered; "别的服没测" is the whole caveat.
 - Headings, bullets, bold, numbered steps, and any closing summary.
+- Any attribution: "Generated with Claude Code", `Co-Authored-By`, a session link, "Used Claude Code.". For Henry's PRs and commits this is settled, not a judgment call.
 - In an issue form, every field gets one plain sentence; "还有别的吗？" is the environment line, nothing more.
 
 Keep his punctuation habits as he types them (half-width commas, no full stop after a last clause, no space around `#6157`); don't normalize a sentence he wrote.
