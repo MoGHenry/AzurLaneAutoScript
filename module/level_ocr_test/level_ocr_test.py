@@ -27,7 +27,8 @@ class LevelOcrTest(CampaignRun):
     def get_settings(self):
         """
         Returns:
-            tuple[list[str], dict[int, list[int]], int, int]: Stages in order, like ['12-4', '13-4'],
+            tuple[list[str], list[str], dict[int, list[int]], int, int]: Stages in order, like ['12-4', '13-4'],
+                the items skipped as not a stage,
                 the 6 levels of each fleet to test, keyed by fleet index in map, 1 or 2,
                 and the fleet numbers of fleet 1 and fleet 2, 0 for fleet 2 if it is not tested.
 
@@ -53,7 +54,7 @@ class LevelOcrTest(CampaignRun):
             fleet2 = self.config.LevelOcrTest_Fleet2
         else:
             fleet2 = 0
-        return stages, fleets, fleet1, fleet2
+        return stages, invalid, fleets, fleet1, fleet2
 
     def map_preparation_open(self, skip_first_screenshot=True):
         """
@@ -279,7 +280,7 @@ class LevelOcrTest(CampaignRun):
             folder (str): Output folder of this run.
             meta (dict[str, str]): Head of the report.
             shots (list[tuple[str, list[Record]]]): Label and records of each screenshot so far.
-            skipped (list[str]): Stages skipped so far.
+            skipped (list[str]): Stages skipped so far, mistyped ones first.
         """
         if skipped:
             meta['Skipped stages'] = ' > '.join(skipped)
@@ -288,7 +289,7 @@ class LevelOcrTest(CampaignRun):
         write_report(folder, meta, shots)
 
     def run(self):
-        stages, fleets, fleet1, fleet2 = self.get_settings()
+        stages, invalid, fleets, fleet1, fleet2 = self.get_settings()
         folder = os.path.join(OUTPUT_FOLDER, datetime.now().strftime('%Y%m%d_%H%M%S'))
 
         # Leave other in-game settings as they are.
@@ -310,7 +311,8 @@ class LevelOcrTest(CampaignRun):
         }
 
         shots = []
-        skipped = []
+        # Mistyped stages are skipped too, list them in the report
+        skipped = list(invalid)
         # In-game auto search before the test, and a stage that shows it, to restore it from
         auto_search = 'unknown'
         auto_search_stage = None
