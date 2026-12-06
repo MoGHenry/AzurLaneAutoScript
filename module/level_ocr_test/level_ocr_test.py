@@ -27,8 +27,9 @@ class LevelOcrTest(CampaignRun):
     def get_settings(self):
         """
         Returns:
-            tuple[list[str], dict[int, list[int]]]: Stages in order, like ['12-4', '13-4'],
-                and the 6 levels of each fleet to test, keyed by fleet index in map, 1 or 2.
+            tuple[list[str], dict[int, list[int]], int, int]: Stages in order, like ['12-4', '13-4'],
+                the 6 levels of each fleet to test, keyed by fleet index in map, 1 or 2,
+                and the fleet numbers of fleet 1 and fleet 2, 0 for fleet 2 if it is not tested.
 
         Raises:
             RequestHumanTakeover: If a setting is wrong, before any game operation.
@@ -47,14 +48,19 @@ class LevelOcrTest(CampaignRun):
         logger.attr('Stages', ' > '.join(stages))
         for index, levels in fleets.items():
             logger.attr(f'Fleet{index}Level', levels)
-        return stages, fleets
+        fleet1 = self.config.LevelOcrTest_Fleet1
+        if 2 in fleets:
+            fleet2 = self.config.LevelOcrTest_Fleet2
+        else:
+            fleet2 = 0
+        return stages, fleets, fleet1, fleet2
 
     def map_preparation_open(self, skip_first_screenshot=True):
         """
         Click the stage until its map preparation shows, with the map info loaded.
 
         Returns:
-            bool: If opened, False if the stage didn't open after 5 clicks.
+            bool: If opened, False if the stage didn't open after 5 clicks on it.
 
         Pages:
             in: stage page, with self.campaign.ENTRANCE found
@@ -68,7 +74,7 @@ class LevelOcrTest(CampaignRun):
         for _ in campaign.loop(skip_first=skip_first_screenshot, timeout=Timer(60, count=120)):
             if campaign.handle_map_preparation():
                 break
-            if click_count > 5:
+            if click_count >= 5:
                 logger.warning(f'Failed to open map preparation of {campaign.ENTRANCE}, the stage may be locked')
                 return False
             if click_timer.reached() and campaign.appear_then_click(campaign.ENTRANCE):
@@ -150,7 +156,8 @@ class LevelOcrTest(CampaignRun):
         try:
             self.campaign_ensure(stage)
         except (ScriptEnd, GameTooManyClickError) as e:
-            logger.warning(f'Failed to reach stage {stage}, the stage or its chapter may be locked: {e}')
+            logger.warning(f'Failed to reach stage {stage}, the stage or its chapter may be locked, '
+                           f'or the game is stuck: {e}')
             return False
         return self.map_preparation_open()
 
@@ -259,21 +266,31 @@ class LevelOcrTest(CampaignRun):
             out: stage page
         """
         logger.hr('Restore auto search')
-        self.campaign_load(stage)
-        self.campaign_ensure(stage)
-        self.map_preparation_open()
+        if not self.stage_open(stage):
+            logger.warning(f'Failed to open stage {stage} again, turn auto search back on in game by hand')
+            return
         self.auto_search_get(CLEAR_MODE.get(main=self.campaign))
         AUTO_SEARCH.set('on', main=self.campaign)
         self.campaign.enter_map_cancel()
 
+    def report_write(self, folder, meta, shots, skipped):
+        """
+        Args:
+            folder (str): Output folder of this run.
+            meta (dict[str, str]): Head of the report.
+            shots (list[tuple[str, list[Record]]]): Label and records of each screenshot so far.
+            skipped (list[str]): Stages skipped so far.
+        """
+        if skipped:
+            meta['Skipped stages'] = ' > '.join(skipped)
+        else:
+            meta['Skipped stages'] = '-'
+        write_report(folder, meta, shots)
+
     def run(self):
-        stages, fleets = self.get_settings()
+        stages, fleets, fleet1, fleet2 = self.get_settings()
         folder = os.path.join(OUTPUT_FOLDER, datetime.now().strftime('%Y%m%d_%H%M%S'))
 
-        if 2 in fleets:
-            fleet2 = self.config.LevelOcrTest_Fleet2
-        else:
-            fleet2 = 0
         # Leave other in-game settings as they are.
         # With the default fleet order, fleet index 1 in map is LevelOcrTest_Fleet1
         self.config.override(
@@ -282,7 +299,7 @@ class LevelOcrTest(CampaignRun):
             Campaign_UseAutoSearch=False,
             Campaign_Use2xBook=False,
             StopCondition_MapAchievement='non_stop',
-            Fleet_Fleet1=self.config.LevelOcrTest_Fleet1,
+            Fleet_Fleet1=fleet1,
             Fleet_Fleet2=fleet2,
             Fleet_FleetOrder='fleet1_mob_fleet2_boss',
             Submarine_Fleet=0,
@@ -324,12 +341,11 @@ class LevelOcrTest(CampaignRun):
                 meta['Resolution'] = f'{width}x{height}'
             shots += stage_shots
             # Write after each stage, so a run that stops early keeps what it got
-            meta['Skipped stages'] = ' > '.join(skipped) or '-'
-            write_report(folder, meta, shots)
+            self.report_write(folder, meta, shots, skipped)
 
-        meta['Skipped stages'] = ' > '.join(skipped) or '-'
         if shots:
-            write_report(folder, meta, shots)
+            # Again for the stages skipped after the last one tested
+            self.report_write(folder, meta, shots, skipped)
             logger.info(f'Results saved to {folder}')
         else:
             logger.warning('No stage was tested')

@@ -55,7 +55,7 @@ def parse_stages(text, all_stages):
         SettingError: If no stage to test.
     """
     if all_stages:
-        stages = ['%s-4' % chapter for chapter in range(1, 16)]
+        stages = [f'{chapter}-4' for chapter in range(1, 16)]
         return stages, []
 
     if text is None:
