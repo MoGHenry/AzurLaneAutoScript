@@ -1,0 +1,76 @@
+"""Reading comparison of the level OCR test tool, fed with JP fleet sidebar screenshots.
+
+The screenshots are gitignored: collection/combat/level/captures/*.png, with the
+correct levels of each in levels.json beside them, checked by eye.
+"""
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+
+from module.base.utils import load_image
+from module.combat.level import Level
+from module.level_ocr_test.readings import READINGS, compare_readings
+
+CAPTURES = 'collection/combat/level/captures'
+
+
+def jp_lv_grid():
+    fake = SimpleNamespace(config=SimpleNamespace(SERVER='jp'))
+    return Level._lv_grid(fake)
+
+
+def load_captures():
+    path = os.path.join(CAPTURES, 'levels.json')
+    if not os.path.exists(path):
+        pytest.skip('JP sidebar screenshots are not in %s' % CAPTURES)
+    with open(path, encoding='utf-8') as f:
+        levels = json.load(f)
+    return [(name, load_image(os.path.join(CAPTURES, name)), expected) for name, expected in sorted(levels.items())]
+
+
+@pytest.fixture(scope='module')
+def jp_records():
+    grid = jp_lv_grid()
+    records = []
+    for name, image, expected in load_captures():
+        records += compare_readings(image, grid, expected, server_name='jp')
+    return records
+
+
+def count_correct(records, reading):
+    return sum(record.correct for record in records if record.reading == reading)
+
+
+def test_one_record_per_slot_and_reading():
+    name, image, expected = load_captures()[0]
+    records = compare_readings(image, jp_lv_grid(), expected, server_name='jp')
+
+    assert [(r.slot, r.reading) for r in records] == [(slot, reading) for slot in range(6) for reading in READINGS]
+    for record in records:
+        assert isinstance(record.raw, str)
+        assert isinstance(record.value, int)
+        assert record.expected == expected[record.slot]
+        assert record.correct == (record.value == record.expected)
+        assert record.time > 0
+
+
+def test_misread_is_marked_wrong():
+    name, image, expected = load_captures()[0]
+    wrong = [level + 1 for level in expected]
+    records = compare_readings(image, jp_lv_grid(), wrong, server_name='jp')
+
+    whole = [r for r in records if r.reading == 'whole']
+    assert not any(r.correct for r in whole)
+
+
+def test_whole_reading_reads_all_jp_slots(jp_records):
+    # Fork analysis of the JP LevelOcr PR: 150/150 on these 25 screenshots
+    assert count_correct(jp_records, 'whole') == 150
+
+
+def test_master_reading_misses_most_jp_slots(jp_records):
+    # Upstream master finds 'L', which lace frames and dark portraits break on JP.
+    # The earlier analysis kept no total for it: 47 is what this tool measured when written.
+    assert count_correct(jp_records, 'master') == 47

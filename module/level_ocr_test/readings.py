@@ -1,0 +1,271 @@
+"""
+Three ways to read the fleet sidebar levels, run side by side on one screenshot.
+
+They are copies, so the tool compares the same code whatever LevelOcr on the branch does:
+    master:   LevelOcr of upstream master, which finds 'L' to strip 'LV.'
+    whole:    the JP LevelOcr PR, which reads the whole 'LV.125' and strips it in after_process,
+              here on every server
+    two_pass: 'whole', then the slots whose result fails a check are read again,
+              cropped right of the '.' located on the image
+"""
+import re
+import time
+
+import module.config.server as server
+from module.base.utils import *
+from module.ocr.ocr import Digit
+
+COLOR_WHITE = (255, 255, 255)
+COLOR_MASKED = (107, 105, 107)
+MAX_LEVEL = 125
+
+READINGS = ('master', 'whole', 'two_pass')
+
+
+class Record:
+    def __init__(self, slot, reading, raw, value, expected, time):
+        """
+        Args:
+            slot (int): 0 to 5, from top to bottom of the sidebar.
+            reading (str): One of READINGS.
+            raw (str): Model output. 'two_pass' joins its two passes with ' > ',
+                and writes '?' as the second when no '.' is found.
+            value (int): Level after after_process.
+            expected (int): Correct level, 0 for an empty slot.
+            time (float): Seconds spent on this slot, pre_process and model.
+        """
+        self.slot = slot
+        self.reading = reading
+        self.raw = raw
+        self.value = value
+        self.expected = expected
+        self.correct = value == expected
+        self.time = time
+
+    def __repr__(self):
+        return 'Record(slot=%s, reading=%s, raw=%r, value=%s, expected=%s, time=%.4f)' % (
+            self.slot, self.reading, self.raw, self.value, self.expected, self.time)
+
+
+class MasterLevelOcr(Digit):
+    """
+    LevelOcr of upstream master, with the server passed in instead of read from module.config.server.
+    """
+
+    def __init__(self, server_name, alphabet='0123456789IDSB'):
+        super().__init__([], alphabet=alphabet, name=self.__class__.__name__)
+        self.server_name = server_name
+        if server_name == 'jp':
+            self.lang = 'azur_lane_jp'
+        else:
+            self.lang = 'azur_lane'
+
+    def to_grey(self, image):
+        """
+        Colour handling of LevelOcr.pre_process, the same in all three readings.
+
+        Args:
+            image (np.ndarray): RGB crop of one slot.
+
+        Returns:
+            np.ndarray: Black text on white, uint8.
+        """
+        max_red = image[:8, :, 0].max()
+        if max_red <= COLOR_MASKED[0]:
+            scalar = np.mean(COLOR_WHITE) / np.mean(COLOR_MASKED)
+            image = cv2.addWeighted(image, scalar, image, 0, 0)
+        bg = (70, 102, 152)
+        luma_trans = (0.299, 0.587, 0.114)
+        luma_bg = np.dot(bg, luma_trans)
+        image = cv2.subtract(image, (*bg, 0)).dot(luma_trans).round().astype(np.uint8)
+        image = cv2.subtract(255, cv2.multiply(image, 255 / (255 - luma_bg)))
+        return image
+
+    def pre_process(self, image):
+        image = self.to_grey(image)
+        if self.server_name != 'jp':
+            letter_l = np.nonzero(image[9:15, :].max(axis=0) < 127)[0]
+            if len(letter_l):
+                first_digit = letter_l[0] + 17
+                if first_digit + 3 < 46:
+                    return image[:, first_digit:]
+        else:
+            letter_l = np.nonzero(image[5:11, :].max(axis=0) < 63)[0]
+            if len(letter_l):
+                first_digit = letter_l[0] + 23
+                if first_digit + 3 < 70:
+                    image = image[:, first_digit:]
+                    image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                    return image
+        return np.array([[255]], dtype=np.uint8)
+
+    def after_process(self, result):
+        result = result.replace('I', '1').replace('D', '0').replace('S', '5')
+        result = result.replace('B', '8')
+        result = int(result) if result else 0
+        return result
+
+    def read_raw(self, image):
+        """
+        Args:
+            image (np.ndarray): Output of pre_process.
+
+        Returns:
+            str: Model output.
+        """
+        result = self.cnocr.atomic_ocr_for_single_lines([image], self.alphabet)[0]
+        return ''.join(result)
+
+    def read(self, image):
+        """
+        Args:
+            image (np.ndarray): RGB crop of one slot.
+
+        Returns:
+            tuple[str, int]: Model output, level.
+        """
+        raw = self.read_raw(self.pre_process(image))
+        return raw, self.after_process(raw)
+
+
+class WholeLevelOcr(MasterLevelOcr):
+    """
+    The JP LevelOcr PR: read the whole 'LV.125', '.' as '-', and strip it in after_process.
+    The PR does this on JP only; here it runs on every server, as the fix will.
+    """
+
+    def __init__(self, server_name):
+        super().__init__(server_name, alphabet='0123456789IDSB-')
+
+    def pre_process(self, image):
+        image = self.to_grey(image)
+        if self.server_name == 'jp':
+            image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        return image
+
+    def after_process(self, result):
+        # Keep what's after the last '-', or the whole result if '.' is skipped
+        result = result.rsplit('-', 1)[-1]
+        result = super().after_process(result)
+        if result > MAX_LEVEL:
+            result = 0
+        return result
+
+
+class TwoPassLevelOcr(WholeLevelOcr):
+    """
+    Candidate fix: 'whole' first, and a slot whose result fails is_valid() is read again
+    from the digits right of the '.', located on the image.
+    """
+
+    def __init__(self, server_name):
+        super().__init__(server_name)
+        self.digit_alphabet = '0123456789'
+
+    @staticmethod
+    def is_valid(raw):
+        """
+        Args:
+            raw (str): Model output of the first pass.
+
+        Returns:
+            bool: True for 'LV.' read with '.' as '-' and a level in 1 to 125 after it,
+                or an empty result of an empty slot.
+        """
+        if raw == '':
+            return True
+        res = re.search(r'-([0-9IDSB]{1,3})$', raw)
+        if not res:
+            return False
+        level = int(res.group(1).replace('I', '1').replace('D', '0').replace('S', '5').replace('B', '8'))
+        return 1 <= level <= MAX_LEVEL
+
+    @staticmethod
+    def locate_dot(grey):
+        """
+        Find the '.' of 'LV.': columns dark in the bottom rows and blank above them.
+
+        Args:
+            grey (np.ndarray): Output of to_grey(), black text on white.
+
+        Returns:
+            int: First column right of the '.', or None if not found.
+        """
+        height = grey.shape[0]
+        # On the 19 px high JP grid, '.' is 2x2 px at rows 14-15, and digits and 'V' reach row 2.
+        # The digits are thin and light grey, their columns average 150-220 even in the dot rows.
+        # Thresholds swept on 25 JP screenshots: 148 of 150 slots read right when every slot
+        # takes this second pass.
+        bottom = cv2.reduce(grey[height - 5:height - 3, :], 0, cv2.REDUCE_AVG).flatten()
+        top = cv2.reduce(grey[1:height - 7, :], 0, cv2.REDUCE_AVG).flatten()
+        is_dot = (bottom < 96) & (top > 192)
+        columns = np.nonzero(is_dot)[0]
+        if not len(columns):
+            return None
+        # The rightmost run of columns, since dark portraits on the left may look alike
+        right = columns[-1]
+        return right + 1
+
+    def read_digits(self, image):
+        """
+        Args:
+            image (np.ndarray): RGB crop of one slot.
+
+        Returns:
+            tuple[str, int]: Model output, or '?' if no '.' is found, and level, 0 if invalid.
+        """
+        grey = self.to_grey(image)
+        first_digit = self.locate_dot(grey)
+        if first_digit is None or first_digit >= grey.shape[1]:
+            return '?', 0
+        grey = grey[:, first_digit:]
+        if self.server_name == 'jp':
+            grey = cv2.copyMakeBorder(grey, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        raw = ''.join(self.cnocr.atomic_ocr_for_single_lines([grey], self.digit_alphabet)[0])
+        level = int(raw) if raw else 0
+        if not 1 <= level <= MAX_LEVEL:
+            level = 0
+        return raw, level
+
+    def read(self, image):
+        raw, level = super().read(image)
+        if self.is_valid(raw):
+            return raw, level
+        raw_digits, level = self.read_digits(image)
+        return '%s > %s' % (raw, raw_digits), level
+
+
+def compare_readings(image, grid, expected, server_name=None):
+    """
+    Read each slot of the fleet sidebar with every reading.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB.
+        grid (ButtonGrid): Level grid of the server, Level._lv_grid().
+        expected (list[int]): 6 correct levels from top to bottom, 0 for an empty slot.
+        server_name (str): Server of the screenshot, module.config.server.server if None.
+
+    Returns:
+        list[Record]: One per slot and reading, slot by slot, readings in the order of READINGS.
+    """
+    if server_name is None:
+        server_name = server.server
+    readers = {
+        'master': MasterLevelOcr(server_name),
+        'whole': WholeLevelOcr(server_name),
+        'two_pass': TwoPassLevelOcr(server_name),
+    }
+    cells = [crop(image, button.area) for button in grid.buttons]
+    records = {}
+    for reading in READINGS:
+        reader = readers[reading]
+        # The first model call of a reader is several times slower, keep it out of the timing.
+        reader.read(cells[0])
+        # One reading over all slots before the next, as Alas reads them:
+        # switching readers changes the image width the model sees, which slows the next call.
+        for slot, cell in enumerate(cells):
+            start = time.perf_counter()
+            raw, value = reader.read(cell)
+            cost = time.perf_counter() - start
+            records[slot, reading] = Record(slot, reading, raw, value, expected[slot], cost)
+    return [records[slot, reading] for slot in range(len(cells)) for reading in READINGS]
