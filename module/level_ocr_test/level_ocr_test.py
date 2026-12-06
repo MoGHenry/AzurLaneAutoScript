@@ -231,6 +231,14 @@ class LevelOcrTest(CampaignRun):
             in: MAP_PREPARATION
             out: stage page
         """
+        skipped = []
+        # Stages that take one fleet, like 1-4, have FLEET_2 = 0 in their map config,
+        # and fleet preparation leaves fleet 2 out
+        if 2 in fleets and not self.campaign.config.FLEET_2:
+            logger.warning(f'Stage {stage} takes one fleet only, skip fleet 2')
+            skipped.append(f'{stage} fleet 2')
+            fleets = {1: fleets[1]}
+
         # Keep in-game clear mode as it is, enter_map() would set it to Campaign_UseClearMode
         clear_mode = CLEAR_MODE.get(main=self.campaign)
         logger.attr('CLEAR_MODE', clear_mode)
@@ -240,20 +248,10 @@ class LevelOcrTest(CampaignRun):
         grid = self.campaign._lv_grid()
         shots = []
         first_image = None
-        skipped = []
         for index, levels in fleets.items():
             # With fleet 1 alone there is nothing to switch to
             if len(fleets) > 1:
-                try:
-                    self.campaign.fleet_set(index)
-                except GameTooManyClickError:
-                    # Early stages like 1-4 take one fleet, fleet preparation leaves fleet 2 out
-                    # and the game answers SWITCH_OVER with "no fleet to switch to"
-                    logger.warning(f'Failed to switch to fleet {index} in {stage}, '
-                                   f'the stage may take one fleet only, skip fleet {index}')
-                    self.device.click_record_clear()
-                    skipped.append(f'{stage} fleet {index}')
-                    continue
+                self.campaign.fleet_set(index)
             images = self.sidebar_screenshots(grid)
             if first_image is None:
                 first_image = images[0]
@@ -293,8 +291,14 @@ class LevelOcrTest(CampaignRun):
             skipped (list[str]): Stages skipped so far, mistyped ones first.
             skipped_fleets (list[str]): Fleets skipped so far, like ['1-4 fleet 2'].
         """
-        meta['Skipped stages'] = ' > '.join(skipped) if skipped else '-'
-        meta['Skipped fleets'] = ', '.join(skipped_fleets) if skipped_fleets else '-'
+        if skipped:
+            meta['Skipped stages'] = ' > '.join(skipped)
+        else:
+            meta['Skipped stages'] = '-'
+        if skipped_fleets:
+            meta['Skipped fleets'] = ', '.join(skipped_fleets)
+        else:
+            meta['Skipped fleets'] = '-'
         write_report(folder, meta, shots)
 
     def run(self):
