@@ -43,7 +43,7 @@ def parse_levels(text):
 def parse_stage(text):
     """
     Args:
-        text (str): A main stage N-4, N from 1 to 15, like '12-4'.
+        text (str | None): A main stage N-4, N from 1 to 15, like '12-4'. None if the GUI box was never filled.
 
     Returns:
         str: The stage, like '12-4'.
@@ -51,6 +51,8 @@ def parse_stage(text):
     Raises:
         SettingError: If not N-4 with N from 1 to 15.
     """
+    if text is None:
+        text = ''
     stage = text.strip()
     if re.fullmatch(r'([1-9]|1[0-5])-4', stage):
         return stage

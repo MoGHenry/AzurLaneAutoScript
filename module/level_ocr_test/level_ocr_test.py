@@ -53,7 +53,7 @@ class LevelOcrTest(CampaignRun):
         campaign.map_clear_percentage_timer.reset()
         click_timer = Timer(5)
         click_count = 0
-        for _ in campaign.loop(skip_first=skip_first_screenshot):
+        for _ in campaign.loop(skip_first=skip_first_screenshot, timeout=Timer(60, count=120)):
             if campaign.handle_map_preparation():
                 break
             if click_count > 5:
@@ -64,6 +64,9 @@ class LevelOcrTest(CampaignRun):
                 click_count += 1
                 click_timer.reset()
                 continue
+        else:
+            logger.critical(f'Map preparation of {campaign.ENTRANCE} did not show in 60s')
+            raise RequestHumanTakeover
         campaign.map_get_info()
 
     def auto_search_get(self, clear_mode):
@@ -94,6 +97,9 @@ class LevelOcrTest(CampaignRun):
             in: any
             out: stage page, with self.campaign.ENTRANCE found
         """
+        if not self.device.has_cached_image:
+            self.device.screenshot()
+        self.campaign.device.image = self.device.image
         if self.campaign.is_in_map():
             logger.info('Already in map, retreating.')
             try:
@@ -133,10 +139,11 @@ class LevelOcrTest(CampaignRun):
                 break
         return images
 
-    def save_results(self, folder, stage, levels, images, grid):
+    def save_results(self, folder, meta, stage, levels, images, grid):
         """
         Args:
             folder (str): Output folder of this run.
+            meta (dict[str, str]): Head of the report, server and screenshot method.
             stage (str):
             levels (list[int]): Correct levels of fleet 1.
             images (list[np.ndarray]): Sidebar screenshots.
@@ -153,11 +160,7 @@ class LevelOcrTest(CampaignRun):
             save_misread_crops(folder, label, image, grid, records)
             shots.append((label, records))
         height, width = images[0].shape[:2]
-        meta = {
-            'Server': server.server,
-            'Resolution': f'{width}x{height}',
-            'Screenshot method': self.config.Emulator_ScreenshotMethod,
-        }
+        meta['Resolution'] = f'{width}x{height}'
         write_report(folder, meta, shots)
 
     def run(self):
@@ -185,13 +188,20 @@ class LevelOcrTest(CampaignRun):
         logger.attr('CLEAR_MODE', clear_mode)
         auto_search = self.auto_search_get(clear_mode)
         logger.info(f'In-game auto search is {auto_search}, turn it off for the test')
+        if auto_search == 'on':
+            # Restored only when the run finishes, a run that stops early leaves it off
+            logger.warning('If this run stops before the end, turn auto search back on in game by hand')
         # Keep in-game clear mode as it is, enter_map() would set it to Campaign_UseClearMode
         self.campaign.config.override(Campaign_UseClearMode=clear_mode == 'on')
         self.campaign.enter_map(self.campaign.ENTRANCE, mode='normal')
 
         grid = self.campaign._lv_grid()
         images = self.sidebar_screenshots(grid)
-        self.save_results(folder, stage, levels, images, grid)
+        meta = {
+            'Server': server.server,
+            'Screenshot method': self.config.Emulator_ScreenshotMethod,
+        }
+        self.save_results(folder, meta, stage, levels, images, grid)
         logger.info(f'Results saved to {folder}')
 
         try:

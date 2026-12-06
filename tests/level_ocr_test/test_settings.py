@@ -47,6 +47,7 @@ def test_parse_stage_reads_main_stage_4(text, stage):
 
 
 @pytest.mark.parametrize('text', [
+    None,
     '',
     '1-3',
     '0-4',
@@ -54,7 +55,7 @@ def test_parse_stage_reads_main_stage_4(text, stage):
     '01-4',
     'a-4',
     '1-4 > 2-4',
-], ids=['empty', 'not_stage_4', 'chapter_0', 'chapter_16', 'leading_zero', 'letter', 'several_stages'])
+], ids=['none', 'empty', 'not_stage_4', 'chapter_0', 'chapter_16', 'leading_zero', 'letter', 'several_stages'])
 def test_parse_stage_rejects_other_stages(text):
     with pytest.raises(SettingError):
         parse_stage(text)
