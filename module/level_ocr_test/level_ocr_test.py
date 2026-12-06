@@ -224,8 +224,8 @@ class LevelOcrTest(CampaignRun):
             folder (str): Output folder of this run.
 
         Returns:
-            tuple[list[tuple[str, list[Record]]], np.ndarray]: Label and records of each screenshot,
-                and the first screenshot.
+            tuple[list[tuple[str, list[Record]]], np.ndarray, list[str]]: Label and records of each screenshot,
+                the first screenshot, and the fleets skipped, like ['1-4 fleet 2'].
 
         Pages:
             in: MAP_PREPARATION
@@ -240,10 +240,20 @@ class LevelOcrTest(CampaignRun):
         grid = self.campaign._lv_grid()
         shots = []
         first_image = None
+        skipped = []
         for index, levels in fleets.items():
             # With fleet 1 alone there is nothing to switch to
             if len(fleets) > 1:
-                self.campaign.fleet_set(index)
+                try:
+                    self.campaign.fleet_set(index)
+                except GameTooManyClickError:
+                    # Early stages like 1-4 take one fleet, fleet preparation leaves fleet 2 out
+                    # and the game answers SWITCH_OVER with "no fleet to switch to"
+                    logger.warning(f'Failed to switch to fleet {index} in {stage}, '
+                                   f'the stage may take one fleet only, skip fleet {index}')
+                    self.device.click_record_clear()
+                    skipped.append(f'{stage} fleet {index}')
+                    continue
             images = self.sidebar_screenshots(grid)
             if first_image is None:
                 first_image = images[0]
@@ -253,7 +263,7 @@ class LevelOcrTest(CampaignRun):
             self.campaign.withdraw()
         except CampaignEnd:
             pass
-        return shots, first_image
+        return shots, first_image, skipped
 
     def auto_search_restore(self, stage):
         """
@@ -274,18 +284,17 @@ class LevelOcrTest(CampaignRun):
         AUTO_SEARCH.set('on', main=self.campaign)
         self.campaign.enter_map_cancel()
 
-    def report_write(self, folder, meta, shots, skipped):
+    def report_write(self, folder, meta, shots, skipped, skipped_fleets):
         """
         Args:
             folder (str): Output folder of this run.
             meta (dict[str, str]): Head of the report.
             shots (list[tuple[str, list[Record]]]): Label and records of each screenshot so far.
             skipped (list[str]): Stages skipped so far, mistyped ones first.
+            skipped_fleets (list[str]): Fleets skipped so far, like ['1-4 fleet 2'].
         """
-        if skipped:
-            meta['Skipped stages'] = ' > '.join(skipped)
-        else:
-            meta['Skipped stages'] = '-'
+        meta['Skipped stages'] = ' > '.join(skipped) if skipped else '-'
+        meta['Skipped fleets'] = ', '.join(skipped_fleets) if skipped_fleets else '-'
         write_report(folder, meta, shots)
 
     def run(self):
@@ -313,6 +322,8 @@ class LevelOcrTest(CampaignRun):
         shots = []
         # Mistyped stages are skipped too, list them in the report
         skipped = list(invalid)
+        # Fleets that couldn't be switched to, like fleet 2 of a stage that takes one fleet
+        skipped_fleets = []
         # In-game auto search before the test, and a stage that shows it, to restore it from
         auto_search = 'unknown'
         auto_search_stage = None
@@ -335,7 +346,8 @@ class LevelOcrTest(CampaignRun):
                         # Restored only when the run finishes, a run that stops early leaves it off
                         logger.warning('If this run stops before the end, turn auto search back on in game by hand')
 
-            stage_shots, image = self.stage_test(stage, fleets, folder)
+            stage_shots, image, stage_skipped = self.stage_test(stage, fleets, folder)
+            skipped_fleets += stage_skipped
             if not shots:
                 # One full screenshot of the run, to show the screen of the tester
                 save_image(image, os.path.join(folder, 'example.png'))
@@ -343,11 +355,11 @@ class LevelOcrTest(CampaignRun):
                 meta['Resolution'] = f'{width}x{height}'
             shots += stage_shots
             # Write after each stage, so a run that stops early keeps what it got
-            self.report_write(folder, meta, shots, skipped)
+            self.report_write(folder, meta, shots, skipped, skipped_fleets)
 
         if shots:
             # Again for the stages skipped after the last one tested
-            self.report_write(folder, meta, shots, skipped)
+            self.report_write(folder, meta, shots, skipped, skipped_fleets)
             logger.info(f'Results saved to {folder}')
         else:
             logger.warning('No stage was tested')
