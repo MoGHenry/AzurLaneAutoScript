@@ -31,7 +31,8 @@ class Record:
             raw (str): Model output. 'two_pass' joins its two passes with ' > ',
                 and writes '?' as the second when no '.' is found.
             value (int): Level after after_process.
-            expected (int): Correct level, 0 for an empty slot.
+            expected (int | None): Correct level, 0 for an empty slot,
+                None if not known, like a dock card, then correct is None too.
             cost (float): Seconds spent on this slot, pre_process and model, one model call per slot.
         """
         self.slot = slot
@@ -39,7 +40,10 @@ class Record:
         self.raw = raw
         self.value = value
         self.expected = expected
-        self.correct = value == expected
+        if expected is None:
+            self.correct = None
+        else:
+            self.correct = value == expected
         self.cost = cost
 
     def __repr__(self):

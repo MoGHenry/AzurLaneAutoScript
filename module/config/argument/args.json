@@ -10174,6 +10174,18 @@
   },
   "LevelOcrTest": {
     "LevelOcrTest": {
+      "Mode": {
+        "type": "select",
+        "value": "sidebar",
+        "option": [
+          "sidebar",
+          "dock"
+        ]
+      },
+      "DockPages": {
+        "type": "input",
+        "value": 1
+      },
       "Stage": {
         "type": "input",
         "value": "1-4"

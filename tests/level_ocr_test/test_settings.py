@@ -1,6 +1,6 @@
 import pytest
 
-from module.level_ocr_test.settings import SettingError, parse_fleets, parse_levels, parse_stages
+from module.level_ocr_test.settings import SettingError, parse_fleets, parse_levels, parse_pages, parse_stages
 
 
 def test_parse_levels_reads_six_levels():
@@ -100,3 +100,14 @@ def test_parse_fleets_reads_both_fleets():
 def test_parse_fleets_rejects_wrong_fleets(fleet1, level1, fleet2, level2):
     with pytest.raises(SettingError):
         parse_fleets(fleet1, level1, fleet2, level2)
+
+
+@pytest.mark.parametrize('pages', [1, 5, 100])
+def test_parse_pages_keeps_page_count(pages):
+    assert parse_pages(pages) == pages
+
+
+@pytest.mark.parametrize('pages', [0, -1, 101, None], ids=['zero', 'negative', 'over_100', 'none'])
+def test_parse_pages_rejects_count_out_of_range(pages):
+    with pytest.raises(SettingError):
+        parse_pages(pages)

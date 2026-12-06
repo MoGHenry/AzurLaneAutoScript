@@ -1,10 +1,15 @@
 # 等级OCR测试（Level OCR Test）
 
-**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 3 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves small crops of the slots that a reading got wrong. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
+**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 3 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves a small crop of every slot, named with the correct level and the readings that got it wrong. A second mode, Dock, reads the levels on the cards of the retire page instead, page by page, without selecting or retiring any ship; the dock has no correct levels, so its crops are labelled by hand afterwards. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
 
 ---
 
 这个工具用来收集数据：在不同服务器、不同地图背景下，Alas 读侧边栏舰船等级（`LV.xxx`）的准确率和耗时。它只截图、对比读法，然后撤退，不打仗，不消耗资源。
+
+它有两种模式，在「模式」里选：
+
+- **侧边栏**（默认）：进图读舰队侧边栏的等级，下面「测试方式」到「结果怎么用」讲的都是这个模式。
+- **船坞**：读退役选船页卡片上的等级，见后面的「船坞模式」。LevelOcr 也用来读船坞卡片（退役的 LevelScanner、战术学院加新学生），全服统一的改动也会影响这里。
 
 ## 测试方式
 
@@ -14,6 +19,7 @@
 
 | 设置 | 填什么 |
 | --- | --- |
+| 模式 | 选「侧边栏」 |
 | 关卡 | 主线关卡 `N-4`，N 是 1~15，多张图用 `>` 分开，按顺序测，比如 `12-4 > 13-4`。全角的 `＞` 也可以 |
 | 全部 | 打开后测 1-4 到 15-4 全部 15 张图，这时不看「关卡」 |
 | 一队编号 | 进图用的第一支舰队 |
@@ -57,7 +63,7 @@
 | --- | --- |
 | `report.txt` | 开头是服务器、分辨率、截图方式、跳过的关卡和跳过的舰队；然后每张截图一段，每格每种读法一行：正确等级、模型原始输出、最终值、对错（`o`/`x`）、耗时（毫秒）；最后是每种读法的准确率和每格平均耗时 |
 | `example.png` | 这次运行的第一张整图，用来看分辨率、服务器和画面 |
-| `<关卡>_fleet_<舰队>_<第几张>_slot<格>_<读法>.png` | 读错的格子的小裁图，文件名里是读错它的读法 |
+| `<关卡>_fleet_<舰队>_<第几张>_slot<格>_lv<正确等级>[_<读法>].png` | 每个格子的小裁图，每张截图 6 张。文件名里有正确等级；有读法读错时，后面接上读错它的读法 |
 
 交回结果时，把整个文件夹打包发给维护者，或者至少贴上 `report.txt` 的内容。小裁图能让维护者离线看为什么读错。
 
@@ -69,3 +75,29 @@
 - 每张图背景不同，所以按关卡看哪里读错，能看出颜色处理在哪种背景下不可靠。
 
 报告会在每张图测完后更新。中途停下时，已经测完的图的结果也在。
+
+## 船坞模式
+
+用来收集 LevelOcr 读船坞卡片等级的数据。只截图、对比读法，不选船、不点确认，不退役任何船。
+
+**设置**：「模式」选「船坞」，「船坞页数」填要读几页（1~100，每页 14 张卡片）。关卡和舰队的设置在这个模式下不用。
+
+**测试逻辑**：
+
+1. 从主界面进建造页，点侧边栏最下面的「退役」，进退役选船页。
+2. 不加筛选，游戏里退役页原来的筛选和排序保持不动。
+3. 每页等卡片不再变化后截一张图，14 格每格用三种读法各读一次。
+4. 用滚动条翻到下一页，直到读够页数，或者滚动条到底。
+5. 返回，回主界面。
+
+翻页后卡片不会对齐到固定的格子上，所以第 2 页起裁图可能切到卡片中间，读数也可能不准。每页的整图都存下来，可以事后按图重新裁。
+
+**结果**也在 `log/level_ocr_test/<运行时间>/` 里：
+
+| 文件 | 内容 |
+| --- | --- |
+| `report.txt` | 开头是服务器、分辨率、截图方式、读了几页；然后每页一段，每格每种读法一行：模型原始输出、最终值、耗时；最后是每种读法读出等级的格数和耗时，以及三种读法读数一致的格数 |
+| `page_<页>.png` | 每页的整图 |
+| `page_<页>_slot<格>.png` | 每格的等级裁图，格子从左上开始按行编号，0~6 是上排，7~13 是下排 |
+
+船坞没有现场填的正确等级，报告里没有对错和准确率。要算准确率，先按裁图人工标注每格的正确等级，再用 `report.txt` 里的读数离线重算。三种读法读数不一致的格子最值得先看。

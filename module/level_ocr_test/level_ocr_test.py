@@ -1,6 +1,8 @@
 """
-LevelOcrTest, a tool task: enter stages in order, screenshot the fleet sidebar of each fleet,
+LevelOcrTest, a tool task in two modes.
+Sidebar: enter stages in order, screenshot the fleet sidebar of each fleet,
 compare the readings of the levels, and withdraw without any battle.
+Dock: read the levels on the cards of the retire page, in dock.py.
 
 The guide for testers is README.md in this folder.
 """
@@ -14,9 +16,10 @@ from module.base.utils import save_image
 from module.campaign.run import CampaignRun
 from module.exception import CampaignEnd, GameTooManyClickError, RequestHumanTakeover, ScriptEnd
 from module.handler.fast_forward import AUTO_SEARCH, CLEAR_MODE
+from module.level_ocr_test.dock import LevelOcrDock
 from module.level_ocr_test.readings import compare_readings
-from module.level_ocr_test.report import save_misread_crops, write_report
-from module.level_ocr_test.settings import SettingError, parse_fleets, parse_stages
+from module.level_ocr_test.report import save_slot_crops, write_report
+from module.level_ocr_test.settings import SettingError, parse_fleets, parse_pages, parse_stages
 from module.logger import logger
 
 OUTPUT_FOLDER = './log/level_ocr_test'
@@ -55,6 +58,22 @@ class LevelOcrTest(CampaignRun):
         else:
             fleet2 = 0
         return stages, invalid, fleets, fleet1, fleet2
+
+    def get_dock_pages(self):
+        """
+        Returns:
+            int: Dock pages to read.
+
+        Raises:
+            RequestHumanTakeover: If the setting is wrong, before any game operation.
+        """
+        try:
+            pages = parse_pages(self.config.LevelOcrTest_DockPages)
+        except SettingError as e:
+            logger.critical(e)
+            raise RequestHumanTakeover
+        logger.attr('DockPages', pages)
+        return pages
 
     def map_preparation_open(self, skip_first_screenshot=True):
         """
@@ -210,7 +229,7 @@ class LevelOcrTest(CampaignRun):
             records = compare_readings(image, grid, levels)
             wrong = sum(not record.correct for record in records)
             logger.attr(label, f'{wrong} misread of {len(records)}')
-            save_misread_crops(folder, label, image, grid, records)
+            save_slot_crops(folder, label, image, grid, records)
             shots.append((label, records))
         return shots
 
@@ -302,8 +321,18 @@ class LevelOcrTest(CampaignRun):
         write_report(folder, meta, shots)
 
     def run(self):
-        stages, invalid, fleets, fleet1, fleet2 = self.get_settings()
         folder = os.path.join(OUTPUT_FOLDER, datetime.now().strftime('%Y%m%d_%H%M%S'))
+        meta = {
+            'Server': server.server,
+            'Screenshot method': self.config.Emulator_ScreenshotMethod,
+        }
+        logger.attr('LevelOcrTest_Mode', self.config.LevelOcrTest_Mode)
+        if self.config.LevelOcrTest_Mode == 'dock':
+            pages = self.get_dock_pages()
+            LevelOcrDock(config=self.config, device=self.device).run(pages, folder, meta)
+            return
+
+        stages, invalid, fleets, fleet1, fleet2 = self.get_settings()
 
         # Leave other in-game settings as they are.
         # With the default fleet order, fleet index 1 in map is LevelOcrTest_Fleet1
@@ -318,10 +347,6 @@ class LevelOcrTest(CampaignRun):
             Fleet_FleetOrder='fleet1_mob_fleet2_boss',
             Submarine_Fleet=0,
         )
-        meta = {
-            'Server': server.server,
-            'Screenshot method': self.config.Emulator_ScreenshotMethod,
-        }
 
         shots = []
         # Mistyped stages are skipped too, list them in the report

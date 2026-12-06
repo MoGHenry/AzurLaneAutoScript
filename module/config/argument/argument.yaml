@@ -910,6 +910,10 @@ AzurLaneUncensored:
 GameManager:
   AutoRestart: true
 LevelOcrTest:
+  Mode:
+    value: sidebar
+    option: [ sidebar, dock ]
+  DockPages: 1
   Stage: 1-4
   All: false
   Fleet1:

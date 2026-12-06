@@ -6,6 +6,7 @@ import re
 from module.level_ocr_test.readings import MAX_LEVEL
 
 SLOTS = 6
+MAX_PAGES = 100
 
 
 class SettingError(Exception):
@@ -102,3 +103,19 @@ def parse_fleets(fleet1, level1, fleet2, level2):
         raise SettingError(f'Fleet 2 levels are filled, but fleet 2 number is the same as fleet 1: {fleet1}')
     fleets[2] = parse_levels(level2)
     return fleets
+
+
+def parse_pages(pages):
+    """
+    Args:
+        pages (int | None): Dock pages to read, from the GUI.
+
+    Returns:
+        int: Page count, 1 to MAX_PAGES.
+
+    Raises:
+        SettingError: If not an integer from 1 to MAX_PAGES.
+    """
+    if not isinstance(pages, int) or not 1 <= pages <= MAX_PAGES:
+        raise SettingError(f'Dock pages must be a whole number from 1 to {MAX_PAGES}, got {pages}')
+    return pages

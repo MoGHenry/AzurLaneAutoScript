@@ -2139,6 +2139,8 @@
   },
   "LevelOcrTest": {
     "LevelOcrTest": {
+      "Mode": "sidebar",
+      "DockPages": 1,
       "Stage": "1-4",
       "All": false,
       "Fleet1": 1,
