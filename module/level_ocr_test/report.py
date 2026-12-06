@@ -6,7 +6,7 @@ import os
 import re
 
 from module.base.utils import crop, save_image
-from module.level_ocr_test.readings import READINGS
+from module.level_ocr_test.readings import READINGS, is_level
 
 REPORT_FILE = 'report.txt'
 
@@ -91,7 +91,7 @@ def format_dock_report(meta, pages):
     for reading in READINGS:
         records = [record for _, page in pages for record in page if record.reading == reading]
         total = len(records)
-        read = sum(record.value > 0 for record in records)
+        read = sum(is_level(record.value) for record in records)
         cost = sum(record.cost for record in records) * 1000
         if total:
             mean = '%.2f' % (cost / total)
@@ -106,7 +106,7 @@ def format_dock_report(meta, pages):
             values.setdefault((index, record.slot), set()).add(record.value)
     agree = sum(len(value) == 1 for value in values.values())
     lines.append('Readings agree on %s/%s slots.' % (agree, len(values)))
-    lines.append('"level" counts slots read as a level, the others read as empty.')
+    lines.append('"level" counts slots read as a level from 1 to 125, the others read as empty or invalid.')
     lines.append('Times are one model call per slot; Alas reads all 14 slots in one call.')
     return '\n'.join(lines) + '\n'
 
@@ -148,11 +148,12 @@ def save_slot_crops(folder, label, image, grid, records):
     name = re.sub(r'[^0-9A-Za-z-]+', '_', label).strip('_')
     parts = {}
     for record in records:
-        slot = parts.setdefault(record.slot, ['slot%s' % record.slot])
-        if record.expected is not None and len(slot) == 1:
-            slot.append('lv%s' % record.expected)
+        if record.slot not in parts:
+            parts[record.slot] = ['slot%s' % record.slot]
+            if record.expected is not None:
+                parts[record.slot].append('lv%s' % record.expected)
         if record.correct is False:
-            slot.append(record.reading)
+            parts[record.slot].append(record.reading)
     files = []
     for slot in sorted(parts):
         path = os.path.join(folder, '%s_%s.png' % (name, '_'.join(parts[slot])))

@@ -277,12 +277,13 @@ class TwoPassLevelOcr(WholeLevelOcr):
 
 def compare_readings(image, grid, expected, server_name=None):
     """
-    Read each slot of the fleet sidebar with every reading.
+    Read each slot of a level grid with every reading, the fleet sidebar or the dock cards.
 
     Args:
         image (np.ndarray): Screenshot, RGB.
-        grid (ButtonGrid): Level grid of the server, Level._lv_grid().
-        expected (list[int]): 6 correct levels from top to bottom, 0 for an empty slot.
+        grid (ButtonGrid): Level grid of the server, Level._lv_grid() or CARD_LEVEL_GRIDS.
+        expected (list[int | None]): Correct level of each slot from top to bottom, 0 for an empty slot,
+            None if not known, like a dock card.
         server_name (str): Server of the screenshot, module.config.server.server if None.
 
     Returns:
@@ -303,7 +304,7 @@ def compare_readings(image, grid, expected, server_name=None):
         reader.read(cells[0])
         # One reading over all slots before the next: switching readers changes the image width
         # the model sees, which slows the next call. Each slot is still its own model call,
-        # where LevelOcr reads all 6 in one.
+        # where LevelOcr reads the whole grid in one.
         for slot, cell in enumerate(cells):
             start = time.perf_counter()
             raw, value = reader.read(cell)

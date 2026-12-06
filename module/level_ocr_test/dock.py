@@ -20,11 +20,22 @@ from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL
 from module.retire.retirement import Retirement
 from module.ui.page import page_build
 
+
+def grid_area(grid):
+    """
+    Args:
+        grid (ButtonGrid):
+
+    Returns:
+        tuple[int, int, int, int]: Area that covers every button of the grid.
+    """
+    first = grid.buttons[0].area
+    last = grid.buttons[-1].area
+    return first[0], first[1], last[2], last[3]
+
+
 # All 14 cards, to wait until they stop moving
-first = CARD_GRIDS.buttons[0].area
-last = CARD_GRIDS.buttons[-1].area
-DOCK_CARDS = Button(area=(first[0], first[1], last[2], last[3]), color=(), button=(first[0], first[1], last[2], last[3]),
-                    name='DOCK_CARDS')
+DOCK_CARDS = Button(area=grid_area(CARD_GRIDS), color=(), button=grid_area(CARD_GRIDS), name='DOCK_CARDS')
 
 
 class LevelOcrDock(GachaUI, Retirement):
@@ -44,10 +55,11 @@ class LevelOcrDock(GachaUI, Retirement):
         for _ in self.loop(timeout=30):
             if self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)):
                 break
-            if click_count >= 5:
-                logger.critical('Failed to open the retire page after 5 clicks')
-                raise RequestHumanTakeover
             if click_timer.reached():
+                # Checked when the next click is due, so the 5th click has as long to work as the others
+                if click_count >= 5:
+                    logger.critical('Failed to open the retire page after 5 clicks')
+                    raise RequestHumanTakeover
                 _, _, bottom = self._gacha_side_navbar.get_info(main=self)
                 if bottom is None:
                     continue

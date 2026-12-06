@@ -326,12 +326,27 @@ class LevelOcrTest(CampaignRun):
             'Server': server.server,
             'Screenshot method': self.config.Emulator_ScreenshotMethod,
         }
-        logger.attr('LevelOcrTest_Mode', self.config.LevelOcrTest_Mode)
-        if self.config.LevelOcrTest_Mode == 'dock':
+        mode = self.config.LevelOcrTest_Mode
+        logger.attr('LevelOcrTest_Mode', mode)
+        if mode == 'dock':
             pages = self.get_dock_pages()
             LevelOcrDock(config=self.config, device=self.device).run(pages, folder, meta)
-            return
+        elif mode == 'sidebar':
+            self.sidebar_run(folder, meta)
+        else:
+            logger.critical(f'Unknown LevelOcrTest_Mode: {mode}')
+            raise RequestHumanTakeover
 
+    def sidebar_run(self, folder, meta):
+        """
+        Args:
+            folder (str): Output folder of this run.
+            meta (dict[str, str]): Head of the report.
+
+        Pages:
+            in: any
+            out: page_main
+        """
         stages, invalid, fleets, fleet1, fleet2 = self.get_settings()
 
         # Leave other in-game settings as they are.
