@@ -467,6 +467,10 @@ class AzurLaneAutoScript:
         from module.daemon.game_manager import GameManager
         GameManager(config=self.config, device=self.device, task="GameManager").run()
 
+    def level_ocr_test(self):
+        from module.level_ocr_test.level_ocr_test import LevelOcrTest
+        LevelOcrTest(config=self.config, device=self.device, task="LevelOcrTest").run()
+
     def wait_until(self, future):
         """
         Wait until a specific time.

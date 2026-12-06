@@ -2136,5 +2136,15 @@
     "Storage": {
       "Storage": {}
     }
+  },
+  "LevelOcrTest": {
+    "LevelOcrTest": {
+      "Stage": "1-4",
+      "Fleet1": 1,
+      "Fleet1Level": null
+    },
+    "Storage": {
+      "Storage": {}
+    }
   }
 }

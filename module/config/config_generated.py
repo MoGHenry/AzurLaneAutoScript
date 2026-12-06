@@ -516,5 +516,10 @@ class GeneratedConfig:
     # Group `GameManager`
     GameManager_AutoRestart = True
 
+    # Group `LevelOcrTest`
+    LevelOcrTest_Stage = '1-4'
+    LevelOcrTest_Fleet1 = 1  # 1, 2, 3, 4, 5, 6
+    LevelOcrTest_Fleet1Level = None
+
     # Group `Storage`
     Storage_Storage = {}

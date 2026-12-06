@@ -909,3 +909,9 @@ AzurLaneUncensored:
     display: disabled
 GameManager:
   AutoRestart: true
+LevelOcrTest:
+  Stage: 1-4
+  Fleet1:
+    value: 1
+    option: [ 1, 2, 3, 4, 5, 6 ]
+  Fleet1Level: ''

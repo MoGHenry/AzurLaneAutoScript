@@ -317,6 +317,10 @@
     "GameManager": {
       "name": "遊戲管理器(未完成)",
       "help": ""
+    },
+    "LevelOcrTest": {
+      "name": "Level OCR Test",
+      "help": ""
     }
   },
   "Scheduler": {
@@ -3003,6 +3007,30 @@
     "AutoRestart": {
       "name": "自動登錄",
       "help": "遊戲被強制結束後自動登錄遊戲"
+    }
+  },
+  "LevelOcrTest": {
+    "_info": {
+      "name": "Level OCR Test",
+      "help": "Collect data on the level OCR of the fleet sidebar: enter the stage, screenshot the sidebar, compare several readings, then withdraw without any battle\nThe report and small crops of misread slots are saved under log/level_ocr_test, in a folder named after the run time\nIn-game auto search is turned off during the run and restored afterwards"
+    },
+    "Stage": {
+      "name": "Stage",
+      "help": "One main stage, from 1-4 to 15-4, such as 12-4"
+    },
+    "Fleet1": {
+      "name": "Fleet 1 Number",
+      "help": "Fleet to enter the stage with, chosen as in other campaign tasks",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6"
+    },
+    "Fleet1Level": {
+      "name": "Fleet 1 Levels",
+      "help": "Correct levels of the 6 ships in fleet 1, from top to bottom of the sidebar, separated by spaces, 0 for an empty slot\nSuch as: 120 100 0 75 1 0\nIf the count is wrong or a level is above 125, the tool stops with an error before entering the stage"
     }
   },
   "Storage": {
