@@ -1,0 +1,71 @@
+# 等级OCR测试（Level OCR Test）
+
+**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 3 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves small crops of the slots that a reading got wrong. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
+
+---
+
+这个工具用来收集数据：在不同服务器、不同地图背景下，Alas 读侧边栏舰船等级（`LV.xxx`）的准确率和耗时。它只截图、对比读法，然后撤退，不打仗，不消耗资源。
+
+## 测试方式
+
+1. 切到测试分支 `test/level-ocr-20`，重启 Alas。
+2. 先停掉 Alas 里正在跑的任务，让游戏停在主界面。
+3. 在 GUI 侧边栏的「工具」里打开「等级OCR测试」，填好设置：
+
+| 设置 | 填什么 |
+| --- | --- |
+| 关卡 | 主线关卡 `N-4`，N 是 1~15，多张图用 `>` 分开，按顺序测，比如 `12-4 > 13-4`。全角的 `＞` 也可以 |
+| 全部 | 打开后测 1-4 到 15-4 全部 15 张图，这时不看「关卡」 |
+| 一队编号 | 进图用的第一支舰队 |
+| 舰队1等级 | 一队 6 艘船的正确等级，按侧边栏从上到下，用空格分开，空位填 0，比如 `120 100 0 75 1 0` |
+| 二队编号 | 第二支舰队。只在「舰队2等级」填了时使用，不能是 0，也不能跟一队相同 |
+| 舰队2等级 | 二队的正确等级，格式同上。留空就只带一队进图，也不切换舰队 |
+
+4. 点「启动」。跑完后游戏回到主界面，日志里有 `Results saved to ./log/level_ocr_test/<时间>` 这一行。
+
+等级按进图后侧边栏从上到下的顺序填。不确定顺序时，先跑一次，对照 `example.png` 里的侧边栏改好再跑。
+
+阵容最好能覆盖这些等级和情况，读错大多出在这里：1 位数等级；带 `1`、`7` 的 2 位数；100~109；110~125；婚船；深色和浅色立绘；低血量变暗的船。
+
+## 测试逻辑
+
+**开始前**：先检查全部设置。等级个数不对、有大于 125 的数，或者填了二队等级但二队编号不对，都直接报错，不进图。写错的关卡（比如 `12-3`、`16-4`）打 warning、跳过，只要还剩一个能测的关卡就继续。
+
+**每张图**：
+
+1. 进到这张图的出击准备页。章节或关卡未解锁、点了进不去时，打 warning、跳过这张图，接着测下一张。
+2. 第一张进得去的图上记下游戏里「自律寻敌」的状态。进图前把自律寻敌关掉，这样进图后不会自己开打；「清图模式」保持原样不动。
+3. 进图后，等侧边栏不再变化，隔 1 秒截一张，共 3 张。
+4. 填了二队时，切到二队，再等侧边栏稳定、截 3 张。没填二队就不切换舰队。
+5. 撤退，回到关卡页，进下一张图。
+
+**每张截图**同时跑三种读法，每种都是代码的副本，不管分支上 Alas 本身的 LevelOcr 怎么写，比的都是同一份代码：
+
+| 读法 | 做法 |
+| --- | --- |
+| `master` | 上游 master 原来的写法：在图里找 `L`，只裁后面的数字来读 |
+| `whole` | 整段读 `LV.125`，读完后在文字里去掉前面的 `LV.` |
+| `two_pass` | 先按 `whole` 读；读出来的等级不合理的格子，在图上找到 `.` 的位置，只裁右边的数字再读一次 |
+
+**结束时**：如果原来自律寻敌是开的，回到记下状态的那张图的出击准备页把它打开，然后回主界面。中途出错停下时不会自动恢复，需要自己在游戏里打开。
+
+## 结果怎么用
+
+每次运行的结果都放在 `log/level_ocr_test/<运行时间>/` 里：
+
+| 文件 | 内容 |
+| --- | --- |
+| `report.txt` | 开头是服务器、分辨率、截图方式和跳过的关卡；然后每张截图一段，每格每种读法一行：正确等级、模型原始输出、最终值、对错（`o`/`x`）、耗时（毫秒）；最后是每种读法的准确率和每格平均耗时 |
+| `example.png` | 这次运行的第一张整图，用来看分辨率、服务器和画面 |
+| `<关卡>_fleet_<舰队>_<第几张>_slot<格>_<读法>.png` | 读错的格子的小裁图，文件名里是读错它的读法 |
+
+交回结果时，把整个文件夹打包发给维护者，或者至少贴上 `report.txt` 的内容。小裁图能让维护者离线看为什么读错。
+
+看报告时：
+
+- 汇总表里每种读法的准确率可以直接比较。读错的格子，看 `raw` 一列能知道模型读出了什么。
+- 同一格的 3 张截图结果不一样，说明这一格读得不稳定。
+- 耗时是每格单独调一次模型的时间；Alas 平时是 6 格一次读完，实际会更快。耗时适合在读法之间比较，不适合当绝对值看。
+- 每张图背景不同，所以按关卡看哪里读错，能看出颜色处理在哪种背景下不可靠。
+
+报告会在每张图测完后更新。中途停下时，已经测完的图的结果也在。

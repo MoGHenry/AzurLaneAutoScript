@@ -3012,15 +3012,19 @@
   "LevelOcrTest": {
     "_info": {
       "name": "Level OCR Test",
-      "help": "Collect data on the level OCR of the fleet sidebar: enter the stage, screenshot the sidebar, compare several readings, then withdraw without any battle\nThe report and small crops of misread slots are saved under log/level_ocr_test, in a folder named after the run time\nIn-game auto search is turned off during the run and restored when it finishes; if the run stops on an error, turn it back on by hand"
+      "help": "Collect data on the level OCR of the fleet sidebar: enter each stage in order, screenshot the sidebar, compare several readings, then withdraw without any battle\nThe report and small crops of misread slots are saved under log/level_ocr_test, in a folder named after the run time\nIn-game auto search is turned off during the run and restored when it finishes; if the run stops on an error, turn it back on by hand\nFull guide: module/level_ocr_test/README.md"
     },
     "Stage": {
-      "name": "Stage",
-      "help": "One main stage, from 1-4 to 15-4, such as 12-4"
+      "name": "Stages",
+      "help": "Main stages N-4, N from 1 to 15, separated by >, tested in order, such as 12-4 > 13-4\nA stage that is mistyped, locked or can't be entered is skipped with a warning, and the test goes on to the next one"
+    },
+    "All": {
+      "name": "All Stages",
+      "help": "Test all 15 stages from 1-4 to 15-4, and ignore Stages above"
     },
     "Fleet1": {
       "name": "Fleet 1 Number",
-      "help": "Fleet to enter the stage with, chosen as in other campaign tasks",
+      "help": "First fleet to enter the stages with, chosen as in other campaign tasks",
       "1": "1",
       "2": "2",
       "3": "3",
@@ -3030,7 +3034,22 @@
     },
     "Fleet1Level": {
       "name": "Fleet 1 Levels",
-      "help": "Correct levels of the 6 ships in fleet 1, from top to bottom of the sidebar, separated by spaces, 0 for an empty slot\nSuch as: 120 100 0 75 1 0\nIf the count is wrong or a level is above 125, the tool stops with an error before entering the stage"
+      "help": "Correct levels of the 6 ships in fleet 1, from top to bottom of the sidebar, separated by spaces, 0 for an empty slot\nSuch as: 120 100 0 75 1 0\nIf the count is wrong or a level is above 125, the tool stops with an error before entering any stage"
+    },
+    "Fleet2": {
+      "name": "Fleet 2 Number",
+      "help": "Second fleet, used only if Fleet 2 Levels is filled; can't be 0 or the same as fleet 1",
+      "0": "0",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6"
+    },
+    "Fleet2Level": {
+      "name": "Fleet 2 Levels",
+      "help": "Correct levels of the 6 ships in fleet 2, in the same form as Fleet 1 Levels\nLeave it empty to enter with fleet 1 alone and never switch fleets; fill it to take 3 screenshots of each fleet in every stage"
     }
   },
   "Storage": {

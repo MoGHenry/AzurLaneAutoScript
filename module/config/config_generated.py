@@ -518,8 +518,11 @@ class GeneratedConfig:
 
     # Group `LevelOcrTest`
     LevelOcrTest_Stage = '1-4'
+    LevelOcrTest_All = False
     LevelOcrTest_Fleet1 = 1  # 1, 2, 3, 4, 5, 6
     LevelOcrTest_Fleet1Level = None
+    LevelOcrTest_Fleet2 = 2  # 0, 1, 2, 3, 4, 5, 6
+    LevelOcrTest_Fleet2Level = None
 
     # Group `Storage`
     Storage_Storage = {}

@@ -2140,8 +2140,11 @@
   "LevelOcrTest": {
     "LevelOcrTest": {
       "Stage": "1-4",
+      "All": false,
       "Fleet1": 1,
-      "Fleet1Level": null
+      "Fleet1Level": null,
+      "Fleet2": 2,
+      "Fleet2Level": null
     },
     "Storage": {
       "Storage": {}

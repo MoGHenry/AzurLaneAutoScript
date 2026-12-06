@@ -911,7 +911,12 @@ GameManager:
   AutoRestart: true
 LevelOcrTest:
   Stage: 1-4
+  All: false
   Fleet1:
     value: 1
     option: [ 1, 2, 3, 4, 5, 6 ]
   Fleet1Level: ''
+  Fleet2:
+    value: 2
+    option: [ 0, 1, 2, 3, 4, 5, 6 ]
+  Fleet2Level: ''
