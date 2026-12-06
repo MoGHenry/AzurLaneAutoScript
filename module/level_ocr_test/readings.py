@@ -23,7 +23,7 @@ READINGS = ('master', 'whole', 'two_pass')
 
 
 class Record:
-    def __init__(self, slot, reading, raw, value, expected, time):
+    def __init__(self, slot, reading, raw, value, expected, cost):
         """
         Args:
             slot (int): 0 to 5, from top to bottom of the sidebar.
@@ -32,7 +32,7 @@ class Record:
                 and writes '?' as the second when no '.' is found.
             value (int): Level after after_process.
             expected (int): Correct level, 0 for an empty slot.
-            time (float): Seconds spent on this slot, pre_process and model.
+            cost (float): Seconds spent on this slot, pre_process and model, one model call per slot.
         """
         self.slot = slot
         self.reading = reading
@@ -40,11 +40,37 @@ class Record:
         self.value = value
         self.expected = expected
         self.correct = value == expected
-        self.time = time
+        self.cost = cost
 
     def __repr__(self):
-        return 'Record(slot=%s, reading=%s, raw=%r, value=%s, expected=%s, time=%.4f)' % (
-            self.slot, self.reading, self.raw, self.value, self.expected, self.time)
+        return 'Record(slot=%s, reading=%s, raw=%r, value=%s, expected=%s, cost=%.4f)' % (
+            self.slot, self.reading, self.raw, self.value, self.expected, self.cost)
+
+
+def is_level(level):
+    """
+    Args:
+        level (int):
+
+    Returns:
+        bool: True if a ship can have this level.
+    """
+    return 1 <= level <= MAX_LEVEL
+
+
+def revise(result):
+    """
+    Letters Digit's alphabet allows, turned into the digits they look like.
+
+    Args:
+        result (str):
+
+    Returns:
+        str:
+    """
+    result = result.replace('I', '1').replace('D', '0').replace('S', '5')
+    result = result.replace('B', '8')
+    return result
 
 
 class MasterLevelOcr(Digit):
@@ -81,6 +107,20 @@ class MasterLevelOcr(Digit):
         image = cv2.subtract(255, cv2.multiply(image, 255 / (255 - luma_bg)))
         return image
 
+    def pad(self, image):
+        """
+        The azur_lane_jp model misreads text cut tight at the edges, so JP gets a white margin.
+
+        Args:
+            image (np.ndarray): Black text on white, uint8.
+
+        Returns:
+            np.ndarray:
+        """
+        if self.server_name == 'jp':
+            image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        return image
+
     def pre_process(self, image):
         image = self.to_grey(image)
         if self.server_name != 'jp':
@@ -94,14 +134,11 @@ class MasterLevelOcr(Digit):
             if len(letter_l):
                 first_digit = letter_l[0] + 23
                 if first_digit + 3 < 70:
-                    image = image[:, first_digit:]
-                    image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
-                    return image
+                    return self.pad(image[:, first_digit:])
         return np.array([[255]], dtype=np.uint8)
 
     def after_process(self, result):
-        result = result.replace('I', '1').replace('D', '0').replace('S', '5')
-        result = result.replace('B', '8')
+        result = revise(result)
         result = int(result) if result else 0
         return result
 
@@ -138,18 +175,16 @@ class WholeLevelOcr(MasterLevelOcr):
         super().__init__(server_name, alphabet='0123456789IDSB-')
 
     def pre_process(self, image):
-        image = self.to_grey(image)
-        if self.server_name == 'jp':
-            image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
-        return image
+        return self.pad(self.to_grey(image))
 
     def after_process(self, result):
         # Keep what's after the last '-', or the whole result if '.' is skipped
         result = result.rsplit('-', 1)[-1]
         result = super().after_process(result)
-        if result > MAX_LEVEL:
-            result = 0
-        return result
+        if is_level(result):
+            return result
+        else:
+            return 0
 
 
 class TwoPassLevelOcr(WholeLevelOcr):
@@ -172,13 +207,14 @@ class TwoPassLevelOcr(WholeLevelOcr):
             bool: True for 'LV.' read with '.' as '-' and a level in 1 to 125 after it,
                 or an empty result of an empty slot.
         """
+        # An occupied slot read as '' passes too, and keeps 0: nothing tells it from an empty slot
         if raw == '':
             return True
-        res = re.search(r'-([0-9IDSB]{1,3})$', raw)
-        if not res:
+        match = re.search(r'-([0-9IDSB]{1,3})$', raw)
+        if match:
+            return is_level(int(revise(match.group(1))))
+        else:
             return False
-        level = int(res.group(1).replace('I', '1').replace('D', '0').replace('S', '5').replace('B', '8'))
-        return 1 <= level <= MAX_LEVEL
 
     @staticmethod
     def locate_dot(grey):
@@ -192,19 +228,20 @@ class TwoPassLevelOcr(WholeLevelOcr):
             int: First column right of the '.', or None if not found.
         """
         height = grey.shape[0]
-        # On the 19 px high JP grid, '.' is 2x2 px at rows 14-15, and digits and 'V' reach row 2.
-        # The digits are thin and light grey, their columns average 150-220 even in the dot rows.
-        # Thresholds swept on 25 JP screenshots: 148 of 150 slots read right when every slot
-        # takes this second pass.
+        # On the 19 px high JP grid, '.' sits at rows 14-15 and is blank above.
+        # 'V' and the digits reach rows 0-1, the darkest column of each averages 64-144 in rows 1-11,
+        # so 'top' is what tells them from '.'.
+        # Rows and thresholds swept on 25 JP screenshots: 148 of 150 slots read right
+        # when every slot takes this second pass. Other servers are not measured.
         bottom = cv2.reduce(grey[height - 5:height - 3, :], 0, cv2.REDUCE_AVG).flatten()
         top = cv2.reduce(grey[1:height - 7, :], 0, cv2.REDUCE_AVG).flatten()
         is_dot = (bottom < 96) & (top > 192)
         columns = np.nonzero(is_dot)[0]
-        if not len(columns):
+        if len(columns):
+            # The rightmost matching column, since dark portraits on the left may look alike
+            return columns[-1] + 1
+        else:
             return None
-        # The rightmost run of columns, since dark portraits on the left may look alike
-        right = columns[-1]
-        return right + 1
 
     def read_digits(self, image):
         """
@@ -218,14 +255,13 @@ class TwoPassLevelOcr(WholeLevelOcr):
         first_digit = self.locate_dot(grey)
         if first_digit is None or first_digit >= grey.shape[1]:
             return '?', 0
-        grey = grey[:, first_digit:]
-        if self.server_name == 'jp':
-            grey = cv2.copyMakeBorder(grey, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        grey = self.pad(grey[:, first_digit:])
         raw = ''.join(self.cnocr.atomic_ocr_for_single_lines([grey], self.digit_alphabet)[0])
         level = int(raw) if raw else 0
-        if not 1 <= level <= MAX_LEVEL:
-            level = 0
-        return raw, level
+        if is_level(level):
+            return raw, level
+        else:
+            return raw, 0
 
     def read(self, image):
         raw, level = super().read(image)
@@ -261,8 +297,9 @@ def compare_readings(image, grid, expected, server_name=None):
         reader = readers[reading]
         # The first model call of a reader is several times slower, keep it out of the timing.
         reader.read(cells[0])
-        # One reading over all slots before the next, as Alas reads them:
-        # switching readers changes the image width the model sees, which slows the next call.
+        # One reading over all slots before the next: switching readers changes the image width
+        # the model sees, which slows the next call. Each slot is still its own model call,
+        # where LevelOcr reads all 6 in one.
         for slot, cell in enumerate(cells):
             start = time.perf_counter()
             raw, value = reader.read(cell)

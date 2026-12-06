@@ -37,7 +37,7 @@ def format_report(meta, shots):
                 ok = 'x'
             lines.append('%-5s %-9s %-9s %-16s %-6s %-3s %.2f' % (
                 record.slot, record.expected, record.reading, repr(record.raw), record.value, ok,
-                record.time * 1000))
+                record.cost * 1000))
 
     lines.append('')
     lines.append('== Summary ==')
@@ -46,7 +46,7 @@ def format_report(meta, shots):
         records = [record for _, shot in shots for record in shot if record.reading == reading]
         total = len(records)
         correct = sum(record.correct for record in records)
-        cost = sum(record.time for record in records) * 1000
+        cost = sum(record.cost for record in records) * 1000
         if total:
             accuracy = '%.1f%%' % (correct / total * 100)
             mean = '%.2f' % (cost / total)
@@ -55,6 +55,7 @@ def format_report(meta, shots):
             mean = '-'
         lines.append('%-9s %-9s %-9s %-9s %s' % (reading, '%s/%s' % (correct, total), accuracy, '%.1f' % cost, mean))
 
+    lines.append('Times are one model call per slot; Alas reads all 6 slots in one call.')
     return '\n'.join(lines) + '\n'
 
 
@@ -77,7 +78,8 @@ def write_report(folder, meta, shots):
 
 def save_misread_crops(folder, label, image, grid, records):
     """
-    Save one crop of each slot that any reading got wrong, in the size of the server's grid.
+    Save one crop of each slot that any reading got wrong, in the size of the server's grid,
+    named with the readings that got it wrong, like '12-4_fleet_1_2_slot0_master_whole.png'.
 
     Args:
         folder (str): Output folder of this run.
@@ -91,10 +93,14 @@ def save_misread_crops(folder, label, image, grid, records):
     """
     os.makedirs(folder, exist_ok=True)
     name = re.sub(r'[^0-9A-Za-z-]+', '_', label).strip('_')
-    slots = sorted(set(record.slot for record in records if not record.correct))
+    wrong = {}
+    for record in records:
+        if record.correct:
+            continue
+        wrong.setdefault(record.slot, []).append(record.reading)
     files = []
-    for slot in slots:
-        path = os.path.join(folder, '%s_slot%s.png' % (name, slot))
+    for slot in sorted(wrong):
+        path = os.path.join(folder, '%s_slot%s_%s.png' % (name, slot, '_'.join(wrong[slot])))
         save_image(crop(image, grid.buttons[slot].area), path)
         files.append(path)
     return files

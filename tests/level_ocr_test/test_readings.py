@@ -17,8 +17,8 @@ CAPTURES = 'collection/combat/level/captures'
 
 
 def jp_lv_grid():
-    fake = SimpleNamespace(config=SimpleNamespace(SERVER='jp'))
-    return Level._lv_grid(fake)
+    jp_level = SimpleNamespace(config=SimpleNamespace(SERVER='jp'))
+    return Level._lv_grid(jp_level)
 
 
 def load_captures():
@@ -52,17 +52,18 @@ def test_one_record_per_slot_and_reading():
         assert isinstance(record.raw, str)
         assert isinstance(record.value, int)
         assert record.expected == expected[record.slot]
-        assert record.correct == (record.value == record.expected)
-        assert record.time > 0
+        assert record.cost > 0
 
 
-def test_misread_is_marked_wrong():
+def test_right_and_wrong_follow_expected_levels():
     name, image, expected = load_captures()[0]
     wrong = [level + 1 for level in expected]
     records = compare_readings(image, jp_lv_grid(), wrong, server_name='jp')
 
     whole = [r for r in records if r.reading == 'whole']
     assert not any(r.correct for r in whole)
+    right = compare_readings(image, jp_lv_grid(), expected, server_name='jp')
+    assert all(r.correct for r in right if r.reading == 'whole')
 
 
 def test_whole_reading_reads_all_jp_slots(jp_records):
@@ -70,7 +71,14 @@ def test_whole_reading_reads_all_jp_slots(jp_records):
     assert count_correct(jp_records, 'whole') == 150
 
 
-def test_master_reading_misses_most_jp_slots(jp_records):
+def test_master_reading_reads_47_jp_slots(jp_records):
     # Upstream master finds 'L', which lace frames and dark portraits break on JP.
     # The earlier analysis kept no total for it: 47 is what this tool measured when written.
     assert count_correct(jp_records, 'master') == 47
+
+
+def test_two_pass_reads_all_jp_slots(jp_records):
+    # The 17 slots of one married ship read '123' without '-' take the second pass
+    assert count_correct(jp_records, 'two_pass') == 150
+    second = [r for r in jp_records if r.reading == 'two_pass' and ' > ' in r.raw]
+    assert len(second) == 17

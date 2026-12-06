@@ -53,7 +53,7 @@ def test_crops_saved_for_misread_slots_only(tmp_path):
     files = save_misread_crops(str(tmp_path), '1-4 fleet 1 #1', image, GRID, shot_records())
 
     assert len(files) == 2
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['1-4_fleet_1_1_slot0.png', '1-4_fleet_1_1_slot2.png']
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['1-4_fleet_1_1_slot0_master.png', '1-4_fleet_1_1_slot2_two_pass.png']
     assert Image.open(files[0]).size == (68, 19)
 
 
