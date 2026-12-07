@@ -1,0 +1,368 @@
+"""
+Detection candidates of #28: checks on the first pass of the two-pass level reading,
+to close its two holes:
+    a digit left out, like Lv.125 read as '-25', passes the check of TwoPassLevelOcr;
+    an occupied slot read as '' is taken as an empty slot, 0, and never read again.
+
+Parts, each judged slot by slot against the correct level in evaluate.py:
+    is_occupied():   'LV.' text pixels in the slot.
+    count_digits():  glyphs right of the '.'.
+    read_template(): digits matched against templates of the JP sidebar font.
+The schemes built on them are in SCHEMES.
+
+The text of 'LV.xxx' is near white on every background seen, so the parts look at
+the darkest channel of each pixel instead of the grey image of LevelOcr, where the sea
+behind an empty slot turns as dark as text.
+Measured on the JP 68x19 sidebar slot only.
+"""
+import os
+
+import cv2
+import numpy as np
+
+from module.level_ocr_test.readings import TwoPassLevelOcr, is_level, revise
+
+# A text pixel has every channel above this
+OCCUPIED_WHITE = 150
+# Text pixels an occupied slot has in its last 8 columns, where the last digit always is
+# since the text is right aligned. 26 or more on every occupied slot of the data, 0 on the empty one.
+OCCUPIED_PIXELS = 8
+
+
+def darkest_channel(image):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+
+    Returns:
+        np.ndarray: Smallest of R, G, B of each pixel, uint8.
+    """
+    return np.min(image, axis=2)
+
+
+def is_occupied(image):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+
+    Returns:
+        bool: True if a ship is in the slot.
+    """
+    text = darkest_channel(image)[:, -8:] > OCCUPIED_WHITE
+    return int(np.count_nonzero(text)) >= OCCUPIED_PIXELS
+
+
+# Threshold of text pixels to split glyphs. 160 and 170 count every slot of the data right,
+# 150 joins '1' and '2' of some Lv.125 and 180 splits '4' in two: the margin is narrow.
+GLYPH_WHITE = 165
+# The '.' of 'LV.': a run of columns whose text pixels stay in a few bottom rows.
+# Rows are counted with the top and bottom rows of the slot cut off, which the frame line makes white.
+DOT_MAX_HEIGHT = 5
+DOT_MIN_TOP = 10
+
+
+def text_mask(image, threshold=GLYPH_WHITE):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+        threshold (int):
+
+    Returns:
+        np.ndarray: bool, True on text pixels, without the top and bottom rows of the slot.
+    """
+    return darkest_channel(image)[1:-1] > threshold
+
+
+def column_runs(mask):
+    """
+    Args:
+        mask (np.ndarray): Output of text_mask().
+
+    Returns:
+        list[tuple[int, int, int, int]]: Runs of columns with text pixels, from left to right,
+            as (left, right, top, bottom), right and bottom exclusive.
+    """
+    columns = mask.any(axis=0)
+    runs = []
+    x = 0
+    width = len(columns)
+    while x < width:
+        if not columns[x]:
+            x += 1
+            continue
+        left = x
+        while x < width and columns[x]:
+            x += 1
+        rows = np.nonzero(mask[:, left:x].any(axis=1))[0]
+        runs.append((left, x, int(rows[0]), int(rows[-1]) + 1))
+    return runs
+
+
+def digit_runs(image):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+
+    Returns:
+        list[tuple[int, int, int, int]] | None: Runs right of the '.', one per digit, from left to right.
+            [] if the slot has no text at all, None if it has text but no '.'.
+    """
+    runs = column_runs(text_mask(image))
+    if not runs:
+        return []
+    digits = []
+    for run in reversed(runs):
+        left, right, top, bottom = run
+        if bottom - top <= DOT_MAX_HEIGHT and top >= DOT_MIN_TOP:
+            return digits[::-1]
+        digits.append(run)
+    return None
+
+
+def count_digits(image):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+
+    Returns:
+        int | None: Digits of the level, 0 for a slot without text, None if text but no '.' is found.
+    """
+    runs = digit_runs(image)
+    if runs is None:
+        return None
+    return len(runs)
+
+
+TEMPLATE_FOLDER = './module/level_ocr_test/digit_templates'
+# Glyphs are placed centred on a canvas this wide, the widest JP sidebar digit is 7 px at GLYPH_WHITE
+TEMPLATE_WIDTH = 9
+
+
+def glyph_canvas(image, run):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+        run (tuple[int, int, int, int]): One digit of digit_runs().
+
+    Returns:
+        np.ndarray: float32, 17 rows by TEMPLATE_WIDTH, the glyph centred,
+            scaled to its own darkest and brightest pixel, since the text is dimmer on some ships.
+    """
+    left, right, _, _ = run
+    dark = darkest_channel(image)[1:-1, left:right].astype(np.float32)
+    low, high = dark.min(), dark.max()
+    glyph = (dark - low) / max(high - low, 1)
+    if glyph.shape[1] > TEMPLATE_WIDTH:
+        glyph = cv2.resize(glyph, (TEMPLATE_WIDTH, glyph.shape[0]), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((glyph.shape[0], TEMPLATE_WIDTH), dtype=np.float32)
+    x = (TEMPLATE_WIDTH - glyph.shape[1]) // 2
+    canvas[:, x:x + glyph.shape[1]] = glyph
+    return canvas
+
+
+def build_templates(cells):
+    """
+    Average glyph of each digit over the slots whose digits count_digits() splits right.
+
+    Args:
+        cells (list[Cell]): Labelled slots, see dataset.py.
+
+    Returns:
+        dict[str, np.ndarray]: Key the digit, value a glyph_canvas() average.
+    """
+    glyphs = {}
+    for cell in cells:
+        if cell.expected == 0:
+            continue
+        runs = digit_runs(cell.image)
+        text = str(cell.expected)
+        if runs is None or len(runs) != len(text):
+            continue
+        for digit, run in zip(text, runs):
+            glyphs.setdefault(digit, []).append(glyph_canvas(cell.image, run))
+    return {digit: np.mean(canvases, axis=0) for digit, canvases in sorted(glyphs.items())}
+
+
+def save_templates(templates, folder=TEMPLATE_FOLDER):
+    os.makedirs(folder, exist_ok=True)
+    for digit, canvas in templates.items():
+        cv2.imwrite(os.path.join(folder, '%s.png' % digit), (canvas * 255).round().astype(np.uint8))
+
+
+_templates = {}
+
+
+def load_templates(folder=TEMPLATE_FOLDER):
+    """
+    Returns:
+        dict[str, np.ndarray]: Key the digit, value a glyph_canvas() like float32 image.
+    """
+    if folder not in _templates:
+        templates = {}
+        for name in sorted(os.listdir(folder)):
+            digit, ext = os.path.splitext(name)
+            if ext == '.png':
+                image = cv2.imread(os.path.join(folder, name), cv2.IMREAD_GRAYSCALE)
+                templates[digit] = image.astype(np.float32) / 255
+        _templates[folder] = templates
+    return _templates[folder]
+
+
+def match_glyph(canvas, templates):
+    """
+    Returns:
+        str: The digit whose template correlates best with the glyph.
+    """
+    # 1 px of room on each side, as centring a glyph of odd and even width differs by 1 px
+    canvas = cv2.copyMakeBorder(canvas, 0, 0, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    scores = {digit: float(cv2.matchTemplate(canvas, template, cv2.TM_CCOEFF_NORMED).max())
+              for digit, template in templates.items()}
+    return max(scores, key=scores.get)
+
+
+def read_template(image):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+
+    Returns:
+        str | None: Digits right of the '.', '' for a slot without text, None if text but no '.' is found.
+    """
+    runs = digit_runs(image)
+    if runs is None:
+        return None
+    templates = load_templates()
+    return ''.join(match_glyph(glyph_canvas(image, run), templates) for run in runs)
+
+
+SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template')
+
+
+class SchemeRecord:
+    def __init__(self, first, passed, second, value):
+        """
+        Args:
+            first (str): Model output of the whole reading, the first pass.
+            passed (bool): True if the first pass passed the check of the scheme.
+            second (str | None): Model output of the second pass, '?' if no '.' is found,
+                None if the slot was not read again.
+            value (int): Level the scheme gives the slot.
+        """
+        self.first = first
+        self.passed = passed
+        self.second = second
+        self.value = value
+
+    def __repr__(self):
+        return 'SchemeRecord(first=%r, passed=%s, second=%r, value=%s)' % (
+            self.first, self.passed, self.second, self.value)
+
+
+_readers = {}
+
+
+def get_reader(server_name='jp'):
+    """
+    Returns:
+        TwoPassLevelOcr: Its whole reading is the first pass, its read_digits() the second.
+    """
+    if server_name not in _readers:
+        _readers[server_name] = TwoPassLevelOcr(server_name)
+    return _readers[server_name]
+
+
+def first_digits(raw):
+    """
+    Args:
+        raw (str): Model output of the whole reading.
+
+    Returns:
+        str: What after_process of the whole reading takes as the level, letters turned into digits.
+    """
+    return revise(raw.rsplit('-', 1)[-1])
+
+
+def read_whole(reader, images):
+    """
+    One model call over a group of slots, as LevelOcr reads a sidebar.
+
+    Returns:
+        list[str]: Model output of each slot.
+    """
+    grey = [reader.pre_process(image) for image in images]
+    return [''.join(result) for result in reader.cnocr.atomic_ocr_for_single_lines(grey, reader.alphabet)]
+
+
+def read_second(reader, images):
+    """
+    The second pass of TwoPassLevelOcr, cropped right of the '.' found by locate_dot(),
+    with one model call over the slots it found a '.' in.
+
+    Returns:
+        list[tuple[str, int]]: Model output, '?' if no '.' is found, and level, 0 if invalid.
+    """
+    results = [('?', 0)] * len(images)
+    crops = {}
+    for index, image in enumerate(images):
+        grey = reader.to_grey(image)
+        first_digit = reader.locate_dot(grey)
+        if first_digit is not None and first_digit < grey.shape[1]:
+            crops[index] = reader.pad(grey[:, first_digit:])
+    if crops:
+        raws = reader.cnocr.atomic_ocr_for_single_lines(list(crops.values()), reader.digit_alphabet)
+        for index, raw in zip(crops, raws):
+            raw = ''.join(raw)
+            level = int(raw) if raw else 0
+            results[index] = (raw, level if is_level(level) else 0)
+    return results
+
+
+def run_scheme(scheme, images, server_name='jp'):
+    """
+    Read a group of slots with one scheme: the whole reading, the check of the scheme,
+    then the second pass of TwoPassLevelOcr on the slots that fail it.
+
+    Every scheme keeps the check of TwoPassLevelOcr.is_valid() and adds its own:
+        baseline:     nothing more.
+        pixel_empty:  the whole reading is '' exactly when is_occupied() finds no ship.
+        digit_count:  the whole reading has as many digits as count_digits() counts.
+        cross_check:  the whole reading and the second pass give the same level;
+                      the second pass then runs on every slot.
+        template:     the whole reading has the digits read_template() reads.
+
+    Args:
+        scheme (str): One of SCHEMES.
+        images (list[np.ndarray]): RGB crops of the slots of one screenshot.
+        server_name (str):
+
+    Returns:
+        list[SchemeRecord]: One per slot.
+    """
+    reader = get_reader(server_name)
+    firsts = read_whole(reader, images)
+    if scheme == 'cross_check':
+        seconds = read_second(reader, images)
+    passed = []
+    for index, (image, first) in enumerate(zip(images, firsts)):
+        ok = reader.is_valid(first)
+        if ok and scheme == 'pixel_empty':
+            ok = (first == '') == (not is_occupied(image))
+        elif ok and scheme == 'digit_count':
+            ok = count_digits(image) == len(first_digits(first))
+        elif ok and scheme == 'cross_check':
+            ok = reader.after_process(first) == seconds[index][1]
+        elif ok and scheme == 'template':
+            ok = read_template(image) == first_digits(first)
+        passed.append(ok)
+    if scheme != 'cross_check':
+        failed = [index for index, ok in enumerate(passed) if not ok]
+        seconds = [None] * len(images)
+        for index, result in zip(failed, read_second(reader, [images[index] for index in failed])):
+            seconds[index] = result
+    records = []
+    for first, ok, second in zip(firsts, passed, seconds):
+        if ok:
+            records.append(SchemeRecord(first, True, None, reader.after_process(first)))
+        else:
+            records.append(SchemeRecord(first, False, second[0], second[1]))
+    return records

@@ -1,0 +1,133 @@
+"""
+Labelled JP sidebar slots to evaluate the detection candidates on, all gitignored, kept on the machine
+that collected them:
+
+    collection/combat/level/captures/*.png: 25 fleet sidebar screenshots, correct levels in levels.json.
+    log/level_ocr_test/<run>/*_slot<n>_*.png: slot crops this tool saved in a run, correct levels in
+        the run's report.txt. The runs before 1825a074d saved only the slots some reading got wrong.
+"""
+import json
+import os
+import re
+from types import SimpleNamespace
+
+from module.base.utils import crop, load_image
+from module.combat.level import Level
+
+CAPTURES = 'collection/combat/level/captures'
+RUNS = 'log/level_ocr_test'
+# The runs whose crops make up the data of #28, by the ticket that ran them.
+# #23: 12-4 and 13-4, with the slot of Lv.125 read as '-25'.
+# #24: 1-4 to 15-4, 4 fleets, with the empty slot of 12-4 read as '1'.
+DATA_RUNS = {
+    '20261206_183700': '#23',
+    '20261206_191139': '#24',
+    '20261206_193336': '#24',
+    '20261206_195737': '#24',
+    '20261206_201053': '#24',
+}
+
+
+class Cell:
+    def __init__(self, source, group, slot, image, expected):
+        """
+        Args:
+            source (str): 'captures', or the ticket of a run, like '#24'.
+            group (str): The screenshot the slot is from, like 'd3_lv_1.png' or '20261206_183700 12-4 fleet 2 #2'.
+                Slots of one group are read together, as LevelOcr reads a sidebar.
+            slot (int): 0 to 5, from top to bottom of the sidebar.
+            image (np.ndarray): RGB crop of the slot, 68x19 on JP.
+            expected (int): Correct level, 0 for an empty slot.
+        """
+        self.source = source
+        self.group = group
+        self.slot = slot
+        self.image = image
+        self.expected = expected
+
+    def __repr__(self):
+        return 'Cell(%s, slot=%s, expected=%s)' % (self.group, self.slot, self.expected)
+
+
+def jp_lv_grid():
+    return Level._lv_grid(SimpleNamespace(config=SimpleNamespace(SERVER='jp')))
+
+
+def load_captures(folder=CAPTURES):
+    """
+    Returns:
+        list[Cell]: 6 per screenshot, empty if the screenshots are not there.
+    """
+    path = os.path.join(folder, 'levels.json')
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        levels = json.load(f)
+    grid = jp_lv_grid()
+    cells = []
+    for name, expected in sorted(levels.items()):
+        image = load_image(os.path.join(folder, name))
+        for slot, button in enumerate(grid.buttons):
+            cells.append(Cell('captures', name, slot, crop(image, button.area), expected[slot]))
+    return cells
+
+
+def report_levels(text):
+    """
+    Args:
+        text (str): report.txt of a run.
+
+    Returns:
+        dict: Key ('12-4', '1', '2', 4), stage, fleet, screenshot number and slot, value the correct level.
+    """
+    levels = {}
+    for block in re.split(r'\n== ', text)[1:]:
+        head, *rows = block.split('\n')
+        match = re.match(r'(\S+) fleet (\d+) #(\d+) ==', head)
+        if not match:
+            continue
+        for row in rows:
+            parts = row.split()
+            if len(parts) > 3 and parts[0].isdigit():
+                levels[match.group(1), match.group(2), match.group(3), int(parts[0])] = int(parts[1])
+    return levels
+
+
+def load_run(run, folder=RUNS):
+    """
+    Returns:
+        list[Cell]: Every slot crop the run saved, empty if the run is not there.
+    """
+    path = os.path.join(folder, run)
+    if not os.path.exists(os.path.join(path, 'report.txt')):
+        return []
+    with open(os.path.join(path, 'report.txt'), encoding='utf-8') as f:
+        levels = report_levels(f.read())
+    cells = []
+    for name in sorted(os.listdir(path)):
+        match = re.match(r'(\S+)_fleet_(\d+)_(\d+)_slot(\d)_.*\.png$', name)
+        if not match:
+            continue
+        stage, fleet, number, slot = match.group(1), match.group(2), match.group(3), int(match.group(4))
+        group = '%s %s fleet %s #%s' % (run, stage, fleet, number)
+        cells.append(Cell(DATA_RUNS.get(run, run), group, slot, load_image(os.path.join(path, name)),
+                          levels[stage, fleet, number, slot]))
+    return cells
+
+
+def load_cells():
+    """
+    Returns:
+        list[Cell]: The 25 screenshots, then the runs of DATA_RUNS.
+    """
+    cells = load_captures()
+    for run in DATA_RUNS:
+        cells += load_run(run)
+    return cells
+
+
+def find_cell(cells, group, slot):
+    for cell in cells:
+        if cell.group == group and cell.slot == slot:
+            return cell
+    raise KeyError('%s slot %s' % (group, slot))

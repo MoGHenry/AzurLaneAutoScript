@@ -1,0 +1,97 @@
+"""Detection candidates of #28 for the first pass of the two-pass level reading, fed with JP sidebar slots.
+
+The slots are gitignored, see module/level_ocr_test/dataset.py: the 25 screenshots in collection/
+and the crops of the #23 and #24 runs in log/level_ocr_test/. Their correct levels were checked by eye.
+"""
+import pytest
+
+from module.level_ocr_test.dataset import find_cell, load_cells
+from module.level_ocr_test.detection import count_digits, is_occupied, read_template, run_scheme
+
+# Lv.125 that the whole reading read as '-25' in #23
+DROPPED_DIGIT = ('20261206_183700 12-4 fleet 2 #2', 4)
+# The empty slot that the whole reading read as '1' in #24
+EMPTY_READ_AS_1 = ('20261206_191139 12-4 fleet 1 #1', 2)
+
+
+@pytest.fixture(scope='module')
+def cells():
+    cells = load_cells()
+    if not cells:
+        pytest.skip('JP sidebar slots are not in collection/ or log/level_ocr_test/')
+    return cells
+
+
+def test_is_occupied_tells_ships_from_empty_slots(cells):
+    wrong = [cell for cell in cells if is_occupied(cell.image) != (cell.expected > 0)]
+
+    assert wrong == []
+    # The data has the empty slot of 12-4 that the whole reading reads as '1'
+    assert any(cell.expected == 0 for cell in cells)
+
+
+def digits(level):
+    if level == 0:
+        return 0
+    return len(str(level))
+
+
+def test_count_digits_counts_the_digits_of_every_slot(cells):
+    wrong = [(cell, count_digits(cell.image)) for cell in cells if count_digits(cell.image) != digits(cell.expected)]
+
+    assert wrong == []
+
+
+def test_count_digits_sees_the_digit_the_whole_reading_left_out(cells):
+    assert count_digits(find_cell(cells, *DROPPED_DIGIT).image) == 3
+    assert count_digits(find_cell(cells, *EMPTY_READ_AS_1).image) == 0
+
+
+def template_misreads(cells):
+    def text(level):
+        return str(level) if level else ''
+
+    return [(cell, read_template(cell.image)) for cell in cells if read_template(cell.image) != text(cell.expected)]
+
+
+def test_read_template_reads_the_screenshots_it_was_cut_from(cells):
+    assert template_misreads([cell for cell in cells if cell.source == 'captures']) == []
+
+
+def test_read_template_reads_119_as_110_on_crops_it_has_not_seen(cells):
+    # The '9' template is cut from one ship's Lv.99 only, the single ship with a 9 in the 25 screenshots.
+    # Measured when written: the 6 crops of a Lv.119 in #23 are its only misreads in the runs of #23 and #24.
+    misreads = template_misreads([cell for cell in cells if cell.source != 'captures'])
+
+    assert [(cell.expected, text) for cell, text in misreads] == [(119, '110')] * 6
+
+
+@pytest.mark.parametrize('scheme, dropped_digit_passes', [
+    ('baseline', True),
+    ('pixel_empty', True),
+    ('digit_count', False),
+    # The second pass finds the '.' of this slot and reads '25' too: the model leaves out the '1' both times
+    ('cross_check', True),
+    ('template', False),
+])
+def test_scheme_check_on_the_misreads_of_the_whole_reading(cells, scheme, dropped_digit_passes):
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    records = run_scheme(scheme, [dropped.image, empty.image])
+
+    assert records[0].first == '-25'
+    assert records[0].passed is dropped_digit_passes
+    # Every scheme keeps the check of TwoPassLevelOcr, which fails '1' with no '-' before it
+    assert records[1].first == '1'
+    assert records[1].passed is False
+    assert records[1].value == 0
+
+
+def test_second_pass_reads_the_dropped_digit_slot_as_25_again(cells):
+    # So a scheme that catches the '-25' still gives 25: catching it is not enough to read it right
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+
+    record = run_scheme('digit_count', [dropped.image])[0]
+
+    assert (record.passed, record.second, record.value) == (False, '25', 25)

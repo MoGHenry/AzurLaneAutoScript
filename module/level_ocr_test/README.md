@@ -103,3 +103,22 @@
 | `page_<页>_<第几张>_slot<格>.png` | 每张截图每格的等级裁图，格子从左上开始按行编号，0~6 是上排，7~13 是下排 |
 
 船坞没有现场填的正确等级，报告里没有对错和准确率。要算准确率，先按裁图人工标注每格的正确等级，再用 `report.txt` 里的读数离线重算。三种读法读数不一致的格子最值得先看。
+
+## 检测方案的评测（#28）
+
+两段式第一遍的校验有两个漏洞：少读一位（Lv.125 读成 `'-25'`）能通过；有船的格子读成空串直接记 0。`detection.py` 实现了几种堵漏洞的检测方案，`evaluate.py` 在已有的日服数据上评测它们。这部分不用游戏，只读本机的截图和裁图。
+
+```bash
+docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \
+  python -m module.level_ocr_test.evaluate --output log/level_ocr_test/detection.md
+```
+
+- 数据：`dataset.py` 列出的 `collection/combat/level/captures/` 25 张截图（正确等级在 `levels.json`），和 `log/level_ocr_test/` 里 #23、#24 几次运行存下的裁图（正确等级在各自的 `report.txt`）。都不进仓库，换一台机器要先拷过来。
+- 方案：都保留 `TwoPassLevelOcr.is_valid()` 作为基线，再各加一个检测部件；不通过的格子走 `locate_dot` 的第二遍。
+  - `baseline`：只有基线。
+  - `pixel_empty`：`is_occupied()` 看最后 8 列有没有近白的字，跟整段读是不是空串比。
+  - `digit_count`：`count_digits()` 数 `.` 右边有几个字形，跟整段读出的位数比。
+  - `cross_check`：整段读和第二遍的读数一致才通过，第二遍每格都跑。
+  - `template`：`read_template()` 用数字模板读，跟整段读出的数字比。
+- 报告：各方案的最终准确率（按数据来源分）、读一组 6 格的平均耗时（跟只整段读比，超过 2 倍的不入选）、各检测部件逐格的判断对不对、各方案的校验对整段读读错的格子拦下了几个，最后按票里的规则选出胜者。
+- 数字模板在 `digit_templates/`，是从那 25 张截图上切的。加 `--build-templates` 重新切。所以模板在这 25 张上是样本内，在 #23、#24 的裁图上才是样本外。
