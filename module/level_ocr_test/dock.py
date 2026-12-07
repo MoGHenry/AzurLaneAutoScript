@@ -12,7 +12,7 @@ import numpy as np
 
 from module.base.button import Button
 from module.base.timer import Timer
-from module.base.utils import crop, save_image
+from module.base.utils import crop, rgb2luma, save_image
 from module.exception import RequestHumanTakeover
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
@@ -52,10 +52,10 @@ def level_template(image):
         image (np.ndarray): Screenshot of the ship list as it opens, cards on the grid.
 
     Returns:
-        np.ndarray: "Lv." of the first card, grey.
+        np.ndarray: "Lv." of the first card, luma.
     """
     x1, y1, _, y2 = CARD_LEVEL_GRIDS.buttons[0].area
-    return cv2.cvtColor(crop(image, (x1, y1, x1 + TEMPLATE_WIDTH, y2)), cv2.COLOR_RGB2GRAY)
+    return rgb2luma(crop(image, (x1, y1, x1 + TEMPLATE_WIDTH, y2)))
 
 
 def card_offset(image, template):
@@ -70,12 +70,12 @@ def card_offset(image, template):
     Returns:
         int: Pixels the cards are below CARD_LEVEL_GRIDS, 0 to CARD_PITCH - 1.
     """
-    grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    luma = rgb2luma(image)
     height = template.shape[0]
     total = np.zeros(CARD_PITCH, dtype=np.float32)
     for button in CARD_LEVEL_GRIDS.buttons:
         x1, y1, _, _ = button.area
-        strip = grey[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_SLIDE:x1 + TEMPLATE_WIDTH + TEMPLATE_SLIDE]
+        strip = luma[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_SLIDE:x1 + TEMPLATE_WIDTH + TEMPLATE_SLIDE]
         result = cv2.matchTemplate(strip, template, cv2.TM_CCOEFF_NORMED)
         total += result.max(axis=1)
     return int(total.argmax())
@@ -222,6 +222,8 @@ class LevelOcrDock(Dock):
         self.dock_enter(extra)
         meta['Mode'] = 'dock'
         meta['Filter'] = extra
+        # Updated after each page, set here to stay above the offsets in the report
+        meta['Pages'] = f'0 of {pages}, {SHOTS} screenshots each'
         results = []
         for page in range(1, pages + 1):
             logger.hr(f'Dock page {page}', level=2)
@@ -242,7 +244,7 @@ class LevelOcrDock(Dock):
                 grid = CARD_LEVEL_GRIDS.move((0, offset))
                 records = compare_readings(image, grid, [None] * len(grid.buttons))
                 levels = [record.value for record in records if record.reading == 'master']
-                logger.attr(f'{label} offset {offset}', levels)
+                logger.attr(label, f'offset {offset}, {levels}')
                 save_slot_crops(folder, label, image, grid, records)
                 results.append((label, records))
             meta[f'Page {page} offset'] = ' '.join(str(offset) for offset in offsets)

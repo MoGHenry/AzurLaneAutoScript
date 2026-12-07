@@ -278,12 +278,15 @@ class TwoPassLevelOcr(WholeLevelOcr):
 
 def read_or_error(reader, cell):
     """
+    The error is recorded, not raised: the readings are copies of code under test,
+    and a reading that raises on a slot is itself a result to report.
+
     Args:
-        reader: One of the readers in compare_readings().
+        reader (MasterLevelOcr | WholeLevelOcr | TwoPassLevelOcr): One of the readers in compare_readings().
         cell (np.ndarray): Crop of one slot.
 
     Returns:
-        tuple[str, int]: Raw and value. If the reading raises, like master on a 61 px dock card in JP
+        tuple[str, int]: Raw and value. If the reading raises, like master on a 62 px dock card in JP
             that crops to an empty image, raw is 'error: ' and the message, value is 0,
             so one slot doesn't end the run.
     """
