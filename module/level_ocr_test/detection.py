@@ -22,7 +22,8 @@ import numpy as np
 from module.base.utils import rgb2luma
 from module.level_ocr_test.readings import TwoPassLevelOcr, is_level, revise
 
-# Luma of a text pixel. 120 to 180 tell every slot of the data right, from 190 some ships are taken as empty.
+# Luma of a text pixel. Every value from 90, the lowest tried, to 188 tells every slot of the data right;
+# from 189 some ships are taken as empty.
 OCCUPIED_LUMA = 160
 # Text pixels an occupied slot has in its last 8 columns, where the last digit always is
 # since the text is right aligned. At OCCUPIED_LUMA, 29 or more on every occupied slot of the data, 0 on the empty one.
@@ -39,8 +40,8 @@ def darkest_channel(image):
 
     Glyphs are split on this instead of luma, against recognition.md: a pale blue or cream background
     has a high luma but a low smallest channel, while white text has both high.
-    Over the 402 slots of dataset.py, count_digits() counts every slot right at a threshold of 160 to 170
-    on this channel, and at no threshold from 140 to 210 on luma, 3 slots wrong at best.
+    Over the 402 slots of dataset.py, count_digits() counts every slot right at every threshold from 153 to 172
+    on this channel, and only at 183 and 184 on luma.
     """
     return np.min(image, axis=2)
 
@@ -57,8 +58,8 @@ def is_occupied(image):
     return int(np.count_nonzero(text)) >= OCCUPIED_PIXELS
 
 
-# Threshold of text pixels on darkest_channel() to split glyphs. 160 to 170 count every slot of the data right;
-# 150 joins two digits of a Lv.125 and a Lv.120, 180 splits the '4' of Lv.124 in two: the margin is narrow.
+# Threshold of text pixels on darkest_channel() to split glyphs. Every value from 153 to 172 counts every slot
+# of the data right; 150 joins two digits of a Lv.125 and a Lv.120, 173 and above split the '4' of Lv.124 in two.
 GLYPH_WHITE = 165
 # The '.' of 'LV.': a run of columns whose text pixels stay in a few bottom rows.
 # Rows are counted with the top and bottom rows of the slot cut off, which the frame line makes white.
