@@ -10,9 +10,11 @@ import os
 from module.base.button import Button
 from module.base.timer import Timer
 from module.base.utils import save_image
+from module.exception import RequestHumanTakeover
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
 from module.logger import logger
+from module.retire.assets import DOCK_CHECK, SHIP_DETAIL_CHECK
 from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL, Dock
 from module.ui.page import page_dock
 
@@ -48,8 +50,37 @@ class LevelOcrDock(Dock):
         """
         logger.hr('Dock enter')
         self.ui_ensure(page_dock)
+        self.dock_confirm()
         # Sorting and favourite stay as they are in game
         self.dock_filter_set(extra='enhanceable')
+
+    def dock_confirm(self):
+        """
+        Wait until the ship list shows for 1s, before tapping DOCK_FILTER.
+        On JP with uiautomator2, screenshots lagged seconds behind: ui_goto tapped the dock entrance again
+        on the open ship list, which opened a ship detail page, and DOCK_FILTER then landed on its
+        gem button, opening the gem purchase popup.
+
+        Raises:
+            RequestHumanTakeover: If a ship detail page shows, or the ship list doesn't hold for 1s in 10s.
+
+        Pages:
+            in: page_dock
+            out: page_dock
+        """
+        confirm = Timer(1, count=3)
+        for _ in self.loop(timeout=10):
+            if self.appear(SHIP_DETAIL_CHECK, offset=(20, 20)):
+                logger.critical('Ship detail page shows instead of the ship list, stop without tapping')
+                raise RequestHumanTakeover
+            if self.appear(DOCK_CHECK, offset=(20, 20)):
+                confirm.start()
+                if confirm.reached():
+                    return
+            else:
+                confirm.clear()
+        logger.critical('Ship list did not hold for 1s in 10s, stop without tapping')
+        raise RequestHumanTakeover
 
     def dock_leave(self):
         """
