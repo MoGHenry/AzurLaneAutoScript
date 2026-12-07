@@ -13,6 +13,7 @@ import time
 
 import module.config.server as server
 from module.base.utils import *
+from module.logger import logger
 from module.ocr.ocr import Digit
 
 COLOR_WHITE = (255, 255, 255)
@@ -275,6 +276,25 @@ class TwoPassLevelOcr(WholeLevelOcr):
         return '%s > %s' % (raw, raw_digits), level
 
 
+def read_or_error(reader, cell):
+    """
+    Args:
+        reader: One of the readers in compare_readings().
+        cell (np.ndarray): Crop of one slot.
+
+    Returns:
+        tuple[str, int]: Raw and value. If the reading raises, like master on a 63 px dock card in JP
+            that crops to an empty image, raw is 'error: ' and the message, value is 0,
+            so one slot doesn't end the run.
+    """
+    try:
+        return reader.read(cell)
+    except cv2.error as e:
+        message = str(e).strip().splitlines()[-1]
+        logger.warning(f'{type(reader).__name__} raised: {message}')
+        return f'error: {message}', 0
+
+
 def compare_readings(image, grid, expected, server_name=None):
     """
     Read each slot of a level grid with every reading, the fleet sidebar or the dock cards.
@@ -301,13 +321,13 @@ def compare_readings(image, grid, expected, server_name=None):
     for reading in READINGS:
         reader = readers[reading]
         # The first model call of a reader is several times slower, keep it out of the timing.
-        reader.read(cells[0])
+        read_or_error(reader, cells[0])
         # One reading over all slots before the next: switching readers changes the image width
         # the model sees, which slows the next call. Each slot is still its own model call,
         # where LevelOcr reads the whole grid in one.
         for slot, cell in enumerate(cells):
             start = time.perf_counter()
-            raw, value = reader.read(cell)
+            raw, value = read_or_error(reader, cell)
             cost = time.perf_counter() - start
             records[slot, reading] = Record(slot, reading, raw, value, expected[slot], cost)
     return [records[slot, reading] for slot in range(len(cells)) for reading in READINGS]

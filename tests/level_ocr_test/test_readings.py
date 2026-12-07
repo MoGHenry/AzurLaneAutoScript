@@ -7,6 +7,7 @@ import json
 import os
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from module.base.utils import load_image
@@ -82,3 +83,18 @@ def test_two_pass_reads_all_jp_slots(jp_records):
     assert count_correct(jp_records, 'two_pass') == 150
     second = [r for r in jp_records if r.reading == 'two_pass' and ' > ' in r.raw]
     assert len(second) == 17
+
+
+def test_reading_that_raises_is_recorded_as_error():
+    # A 63 px dock card crop with a bright column at x=40: on JP, master takes it as the 'L',
+    # crops from x=63 to an empty image, and cv2.copyMakeBorder raises.
+    image = np.zeros((22, 63, 3), dtype=np.uint8)
+    image[:, 40] = 255
+    grid = SimpleNamespace(buttons=[SimpleNamespace(area=(0, 0, 63, 22))])
+
+    records = compare_readings(image, grid, [None], server_name='jp')
+
+    master = [record for record in records if record.reading == 'master'][0]
+    assert master.raw.startswith('error:')
+    assert master.value == 0
+    assert [record.reading for record in records] == list(READINGS)
