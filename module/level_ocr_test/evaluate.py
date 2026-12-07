@@ -71,6 +71,18 @@ def run_all(cells):
     return results
 
 
+def read_group(name, images):
+    """
+    Args:
+        name (str): 'whole' for the whole reading alone, or one of SCHEMES.
+        images (list[np.ndarray]): RGB crops of the slots of one screenshot.
+    """
+    if name == 'whole':
+        read_whole(get_reader(), images)
+    else:
+        run_scheme(name, images)
+
+
 def time_groups(groups, repeat):
     """
     Args:
@@ -80,22 +92,18 @@ def time_groups(groups, repeat):
     Returns:
         dict: Key a scheme or 'whole', value mean seconds per group.
     """
-    reader = get_reader()
     images = [[cell.image for cell in group] for group in groups]
-    readers = OrderedDict()
-    readers['whole'] = lambda group: read_whole(reader, group)
-    for scheme in SCHEMES:
-        readers[scheme] = lambda group, scheme=scheme: run_scheme(scheme, group)
+    names = ['whole'] + list(SCHEMES)
     # Warm up the model and the templates, the first calls are several times slower
-    for read in readers.values():
-        read(images[0])
-    costs = {name: 0. for name in readers}
+    for name in names:
+        read_group(name, images[0])
+    costs = OrderedDict((name, 0.) for name in names)
     # Schemes take turns on each group, so a slower moment of the machine falls on all of them
     for _ in range(repeat):
         for group in images:
-            for name, read in readers.items():
+            for name in names:
                 start = time.perf_counter()
-                read(group)
+                read_group(name, group)
                 costs[name] += time.perf_counter() - start
     return {name: cost / repeat / len(images) for name, cost in costs.items()}
 
@@ -159,7 +167,7 @@ def timing_section(costs, groups):
     return lines
 
 
-def parts_section(cells, results):
+def parts_section(cells):
     reader = get_reader()
     seconds = []
     for group in groups_of(cells).values():
@@ -246,9 +254,11 @@ def main():
     lines = ['# Detection candidates, #28', '', 'Slots: %s, %d in all, %d of them empty.' % (
         count, len(cells), sum(cell.expected == 0 for cell in cells)), '']
     for section in (accuracy_section(results, sources), timing_section(costs, len(timing_groups)),
-                    parts_section(cells, results), checks_section(results), winner_section(results, costs)):
+                    parts_section(cells), checks_section(results), winner_section(results, costs)):
         lines += section + ['']
     text = '\n'.join(lines)
+    # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.
+    # It names only the screenshots and run folders of dataset.py, no local path.
     print(text)
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as f:

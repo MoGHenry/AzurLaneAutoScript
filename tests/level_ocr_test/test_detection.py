@@ -7,6 +7,7 @@ import pytest
 
 from module.level_ocr_test.dataset import find_cell, load_cells
 from module.level_ocr_test.detection import count_digits, is_occupied, read_template, run_scheme
+from module.level_ocr_test.evaluate import digits_of
 
 # Lv.125 that the whole reading read as '-25' in #23
 DROPPED_DIGIT = ('20261206_183700 12-4 fleet 2 #2', 4)
@@ -30,14 +31,9 @@ def test_is_occupied_tells_ships_from_empty_slots(cells):
     assert any(cell.expected == 0 for cell in cells)
 
 
-def digits(level):
-    if level == 0:
-        return 0
-    return len(str(level))
-
-
 def test_count_digits_counts_the_digits_of_every_slot(cells):
-    wrong = [(cell, count_digits(cell.image)) for cell in cells if count_digits(cell.image) != digits(cell.expected)]
+    counts = [(cell, count_digits(cell.image)) for cell in cells]
+    wrong = [(cell, count) for cell, count in counts if count != digits_of(cell.expected)]
 
     assert wrong == []
 
@@ -51,7 +47,8 @@ def template_misreads(cells):
     def text(level):
         return str(level) if level else ''
 
-    return [(cell, read_template(cell.image)) for cell in cells if read_template(cell.image) != text(cell.expected)]
+    reads = [(cell, read_template(cell.image)) for cell in cells]
+    return [(cell, read) for cell, read in reads if read != text(cell.expected)]
 
 
 def test_read_template_reads_the_screenshots_it_was_cut_from(cells):
@@ -60,10 +57,11 @@ def test_read_template_reads_the_screenshots_it_was_cut_from(cells):
 
 def test_read_template_reads_119_as_110_on_crops_it_has_not_seen(cells):
     # The '9' template is cut from one ship's Lv.99 only, the single ship with a 9 in the 25 screenshots.
-    # Measured when written: the 6 crops of a Lv.119 in #23 are its only misreads in the runs of #23 and #24.
+    # Measured when written: the 9 crops of one ship's Lv.119 in #23 are its only misreads in the runs of #23 and #24.
+    # Cutting the templates again from more data, as #30 may, is meant to change this.
     misreads = template_misreads([cell for cell in cells if cell.source != 'captures'])
 
-    assert [(cell.expected, text) for cell, text in misreads] == [(119, '110')] * 6
+    assert [(cell.expected, text) for cell, text in misreads] == [(119, '110')] * 9
 
 
 @pytest.mark.parametrize('scheme, dropped_digit_passes', [

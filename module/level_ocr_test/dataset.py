@@ -13,13 +13,15 @@ from types import SimpleNamespace
 
 from module.base.utils import crop, load_image
 from module.combat.level import Level
+from module.logger import logger
 
 CAPTURES = 'collection/combat/level/captures'
 RUNS = 'log/level_ocr_test'
 # The runs whose crops make up the data of #28, by the ticket that ran them.
-# #23: 12-4 and 13-4, with the slot of Lv.125 read as '-25'.
+# #23: a trial on 1-4 with one fleet, then 12-4 and 13-4, with the slot of Lv.125 read as '-25'.
 # #24: 1-4 to 15-4, 4 fleets, with the empty slot of 12-4 read as '1'.
 DATA_RUNS = {
+    '20261206_180554': '#23',
     '20261206_183700': '#23',
     '20261206_191139': '#24',
     '20261206_193336': '#24',
@@ -88,7 +90,8 @@ def report_levels(text):
             continue
         for row in rows:
             parts = row.split()
-            if len(parts) > 3 and parts[0].isdigit():
+            # Dock runs write None for a level not known; only sidebar rows have one
+            if len(parts) > 3 and parts[0].isdigit() and parts[1].isdigit():
                 levels[match.group(1), match.group(2), match.group(3), int(parts[0])] = int(parts[1])
     return levels
 
@@ -109,6 +112,9 @@ def load_run(run, folder=RUNS):
         if not match:
             continue
         stage, fleet, number, slot = match.group(1), match.group(2), match.group(3), int(match.group(4))
+        if (stage, fleet, number, slot) not in levels:
+            logger.warning('No correct level in the report of %s for %s, skipped' % (run, name))
+            continue
         group = '%s %s fleet %s #%s' % (run, stage, fleet, number)
         cells.append(Cell(DATA_RUNS.get(run, run), group, slot, load_image(os.path.join(path, name)),
                           levels[stage, fleet, number, slot]))
