@@ -93,3 +93,13 @@ def test_second_pass_reads_the_dropped_digit_slot_as_25_again(cells):
     record = run_scheme('digit_count', [dropped.image])[0]
 
     assert (record.passed, record.second, record.value) == (False, '25', 25)
+
+
+def test_digit_count_crop_reads_the_dropped_digit_slot_right(cells):
+    # Read again from the first digit count_digits() found, the '1' of the '-25' is read too
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    records = run_scheme('digit_count_crop', [dropped.image, empty.image])
+
+    assert [(record.passed, record.value) for record in records] == [(False, 125), (False, 0)]

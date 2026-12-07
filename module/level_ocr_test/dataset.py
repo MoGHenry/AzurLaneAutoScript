@@ -121,6 +121,27 @@ def load_run(run, folder=RUNS):
     return cells
 
 
+# The sidebar runs of #29, which saved every slot: data for #30, kept apart from the data of #28
+# to check a fix tuned on the data of #28 on slots it has not seen.
+HELD_OUT_RUNS = {
+    '20261207_034331': '#29',
+    '20261207_042652': '#29',
+}
+
+
+def load_held_out():
+    """
+    Returns:
+        list[Cell]: Every slot of the runs of HELD_OUT_RUNS, empty if they are not there.
+    """
+    cells = []
+    for run, ticket in HELD_OUT_RUNS.items():
+        for cell in load_run(run):
+            cell.source = ticket
+            cells.append(cell)
+    return cells
+
+
 def load_cells():
     """
     Returns:

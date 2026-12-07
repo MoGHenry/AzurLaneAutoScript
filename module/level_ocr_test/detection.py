@@ -252,7 +252,7 @@ def read_template(image):
     return ''.join(match_glyph(glyph_canvas(image, run), templates) for run in runs)
 
 
-SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template')
+SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop')
 
 
 class SchemeRecord:
@@ -344,6 +344,38 @@ def read_second(reader, images):
     return results
 
 
+def read_second_at_digits(reader, images):
+    """
+    Second pass of digit_count_crop: the grey image of LevelOcr cropped 1 px left of the first digit
+    digit_runs() finds, instead of right of the '.' locate_dot() finds, read with digits only.
+
+    On the '-25' slot of #23 the '.' is found right, yet the model leaves out the '1' from that crop too;
+    from the first digit it reads '125'. Over the data of dataset.py and the #29 sidebar runs,
+    this reads all 1631 occupied slots right, the crop of locate_dot() 21 wrong.
+
+    Args:
+        reader (TwoPassLevelOcr): Output of get_reader().
+        images (list[np.ndarray]): RGB crops of the slots to read again.
+
+    Returns:
+        list[tuple[str, int]]: Model output, '?' if no digit is found, and level, 0 if invalid.
+    """
+    results = [('?', 0)] * len(images)
+    crops = {}
+    for index, image in enumerate(images):
+        runs = digit_runs(image)
+        if runs:
+            left = max(runs[0][0] - 1, 0)
+            crops[index] = reader.pad(reader.to_grey(image)[:, left:])
+    if crops:
+        raws = reader.cnocr.atomic_ocr_for_single_lines(list(crops.values()), reader.digit_alphabet)
+        for index, raw in zip(crops, raws):
+            raw = ''.join(raw)
+            level = int(raw) if raw else 0
+            results[index] = (raw, level if is_level(level) else 0)
+    return results
+
+
 def run_scheme(scheme, images):
     """
     Read a group of slots with one scheme: the whole reading, the check of the scheme,
@@ -356,6 +388,8 @@ def run_scheme(scheme, images):
         cross_check:  the whole reading and the second pass give the same level;
                       the second pass then runs on every slot.
         template:     the whole reading has the digits read_template() reads.
+        digit_count_crop: the check of digit_count, with read_second_at_digits() as the second pass
+                      instead of the one of TwoPassLevelOcr.
 
     Args:
         scheme (str): One of SCHEMES.
@@ -376,7 +410,7 @@ def run_scheme(scheme, images):
                 ok = not is_occupied(image)
             else:
                 ok = is_occupied(image)
-        elif ok and scheme == 'digit_count':
+        elif ok and scheme in ('digit_count', 'digit_count_crop'):
             ok = count_digits(image) == len(first_digits(first))
         elif ok and scheme == 'cross_check':
             ok = reader.after_process(first) == seconds[index][1]
@@ -385,8 +419,12 @@ def run_scheme(scheme, images):
         passed.append(ok)
     if scheme != 'cross_check':
         failed = [index for index, ok in enumerate(passed) if not ok]
+        if scheme == 'digit_count_crop':
+            read_again = read_second_at_digits
+        else:
+            read_again = read_second
         seconds = [None] * len(images)
-        for index, result in zip(failed, read_second(reader, [images[index] for index in failed])):
+        for index, result in zip(failed, read_again(reader, [images[index] for index in failed])):
             seconds[index] = result
     records = []
     for first, ok, second in zip(firsts, passed, seconds):

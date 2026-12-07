@@ -1,7 +1,7 @@
 """
 Evaluate the detection candidates of #28 on the labelled JP sidebar slots of dataset.py.
 
-    python -m module.level_ocr_test.evaluate [--repeat N] [--build-templates] [--output FILE]
+    python -m module.level_ocr_test.evaluate [--repeat N] [--build-templates] [--held-out] [--output FILE]
 
 Prints a Markdown report:
     1. Final accuracy of each scheme, whole reading + check + second pass where needed, by data source.
@@ -18,7 +18,7 @@ import argparse
 import time
 from collections import OrderedDict
 
-from module.level_ocr_test.dataset import load_captures, load_cells
+from module.level_ocr_test.dataset import load_captures, load_cells, load_held_out
 from module.level_ocr_test.detection import (
     SCHEMES, build_templates, count_digits, get_reader, is_occupied, read_second, read_template, read_whole,
     run_scheme, save_templates)
@@ -238,11 +238,15 @@ def main():
     parser.add_argument('--build-templates', action='store_true',
                         help='Cut the digit templates from the 25 screenshots before evaluating')
     parser.add_argument('--output', help='Also write the report to this file')
+    parser.add_argument('--held-out', action='store_true',
+                        help='Add the #29 sidebar runs, every slot saved, as a source of their own')
     args = parser.parse_args()
 
     if args.build_templates:
         save_templates(build_templates(load_captures()))
     cells = load_cells()
+    if args.held_out:
+        cells += load_held_out()
     if not cells:
         raise SystemExit('No labelled slots, see module/level_ocr_test/dataset.py')
     sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
