@@ -3012,17 +3012,17 @@
   "LevelOcrTest": {
     "_info": {
       "name": "Level OCR Test",
-      "help": "Collect data on the level OCR, in two modes:\nSidebar: enter each stage in order, screenshot the fleet sidebar, compare several readings, then withdraw without any battle\nDock: open the retire page, screenshot it page by page and compare the readings, without selecting or retiring any ship\nThe report and a small crop of every slot are saved under log/level_ocr_test, in a folder named after the run time\nIn sidebar mode, in-game auto search is turned off during the run and restored when it finishes; if the run stops on an error, turn it back on by hand\nFull guide: module/level_ocr_test/README.md"
+      "help": "Collect data on the level OCR, in two modes:\nSidebar: enter each stage in order, screenshot the fleet sidebar, compare several readings, then withdraw without any battle\nDock: open the ship list filtered to enhanceable ships, screenshot it page by page and compare the readings, without tapping any card; the filter is reset to no limit at the end\nThe report and a small crop of every slot are saved under log/level_ocr_test, in a folder named after the run time\nIn sidebar mode, in-game auto search is turned off during the run and restored when it finishes; if the run stops on an error, turn it back on by hand\nFull guide: module/level_ocr_test/README.md"
     },
     "Mode": {
       "name": "Mode",
-      "help": "Sidebar: read the levels on the fleet sidebar in a map, with the stage and fleet settings below\nDock: read the levels on the cards of the retire page, with Dock Pages only; the dock has no correct levels filled in, so the results are labelled by hand afterwards",
+      "help": "Sidebar: read the levels on the fleet sidebar in a map, with the stage and fleet settings below\nDock: read the levels on the cards of the ship list, with Dock Pages only; the dock has no correct levels filled in, so the results are labelled by hand afterwards",
       "sidebar": "Sidebar",
       "dock": "Dock"
     },
     "DockPages": {
       "name": "Dock Pages",
-      "help": "Pages to read in dock mode, 1 to 100, 14 cards a page; stops early at the bottom of the dock\nNo filter is added: the filter and sorting of the retire page stay as they are in game"
+      "help": "Pages to read in dock mode, 1 to 100, 14 cards a page; stops early at the bottom of the dock\nThe list is filtered to enhanceable ships and sorted by level, ascending or descending as in game; the filter is reset to no limit at the end"
     },
     "Stage": {
       "name": "Stages",

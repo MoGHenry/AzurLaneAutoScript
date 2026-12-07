@@ -1,8 +1,8 @@
 """
-Dock mode of LevelOcrTest: read the levels on the cards of the retire page, page by page.
+Dock mode of LevelOcrTest: read the levels on the cards of the ship list, page by page.
 LevelOcr reads dock cards too, in LevelScanner of retirement and in adding tactical class students.
 
-Nothing is selected or confirmed, no ship is retired.
+Only the filter is changed, and reset at the end; no card is tapped.
 The dock has no correct levels to compare with, the crops are labelled by hand afterwards.
 """
 import os
@@ -10,15 +10,11 @@ import os
 from module.base.button import Button
 from module.base.timer import Timer
 from module.base.utils import save_image
-from module.exception import RequestHumanTakeover
-from module.gacha.ui import GachaUI
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
 from module.logger import logger
-from module.retire.assets import IN_RETIREMENT_CHECK
-from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL
-from module.retire.retirement import Retirement
-from module.ui.page import page_build
+from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL, Dock
+from module.ui.page import page_dock
 
 
 def grid_area(grid):
@@ -38,40 +34,30 @@ def grid_area(grid):
 DOCK_CARDS = Button(area=grid_area(CARD_GRIDS), color=(), button=grid_area(CARD_GRIDS), name='DOCK_CARDS')
 
 
-class LevelOcrDock(GachaUI, Retirement):
-    def retire_page_enter(self):
+class LevelOcrDock(Dock):
+    def dock_enter(self):
         """
-        Open the retire page from the side navbar of the build page, where retire is the bottom item.
-        GachaUI.gacha_side_navbar_ensure() doesn't go there, as the retire page has no GACHA_LOAD_ENSURE_BUTTONS.
+        Open the ship list, filtered to enhanceable ships.
 
         Pages:
             in: any
-            out: IN_RETIREMENT_CHECK
+            out: page_dock
         """
-        logger.hr('Retire page enter')
-        self.ui_ensure(page_build)
-        click_timer = Timer(3)
-        click_count = 0
-        for _ in self.loop(timeout=30):
-            if self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)):
-                break
-            if click_timer.reached():
-                # Checked when the next click is due, so the 5th click has as long to work as the others
-                if click_count >= 5:
-                    logger.critical('Failed to open the retire page after 5 clicks')
-                    raise RequestHumanTakeover
-                _, _, bottom = self._gacha_side_navbar.get_info(main=self)
-                if bottom is None:
-                    continue
-                self.device.click(self._gacha_side_navbar.grids.buttons[bottom])
-                click_count += 1
-                click_timer.reset()
-                continue
-        else:
-            logger.critical('Retire page did not show in 30s')
-            raise RequestHumanTakeover
-        # Cards slide in after the page shows
-        self.handle_dock_cards_loading()
+        logger.hr('Dock enter')
+        self.ui_ensure(page_dock)
+        # Sorting and favourite stay as they are in game
+        self.dock_filter_set(extra='enhanceable')
+
+    def dock_leave(self):
+        """
+        Reset the filter, as other tasks expect the dock unfiltered, and go to page_main.
+
+        Pages:
+            in: page_dock
+            out: page_main
+        """
+        self.dock_filter_set(wait_loading=False)
+        self.ui_goto_main()
 
     def dock_screenshot(self):
         """
@@ -81,7 +67,7 @@ class LevelOcrDock(GachaUI, Retirement):
             np.ndarray:
 
         Pages:
-            in: IN_RETIREMENT_CHECK
+            in: page_dock
         """
         self.wait_until_stable(DOCK_CARDS, timer=Timer(1, count=2), timeout=Timer(10, count=20))
         return self.device.image.copy()
@@ -92,7 +78,7 @@ class LevelOcrDock(GachaUI, Retirement):
             bool: If scrolled, False if the dock has no more page.
 
         Pages:
-            in: IN_RETIREMENT_CHECK
+            in: page_dock
         """
         if not DOCK_SCROLL.appear(main=self):
             logger.info('Dock has no scroll bar, one page only')
@@ -117,7 +103,7 @@ class LevelOcrDock(GachaUI, Retirement):
             out: page_main
         """
         os.makedirs(folder, exist_ok=True)
-        self.retire_page_enter()
+        self.dock_enter()
         meta['Mode'] = 'dock'
         results = []
         for page in range(1, pages + 1):
@@ -140,5 +126,4 @@ class LevelOcrDock(GachaUI, Retirement):
             write_report(folder, meta, results, formatter=format_dock_report)
         logger.info(f'Results saved to {folder}')
 
-        self._retirement_quit()
-        self.ui_goto_main()
+        self.dock_leave()
