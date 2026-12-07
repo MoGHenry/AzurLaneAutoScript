@@ -86,11 +86,11 @@ def test_two_pass_reads_all_jp_slots(jp_records):
 
 
 def test_reading_that_raises_is_recorded_as_error():
-    # A 63 px dock card crop with a bright column at x=40: on JP, master takes it as the 'L',
-    # crops from x=63 to an empty image, and cv2.copyMakeBorder raises.
-    image = np.zeros((22, 63, 3), dtype=np.uint8)
+    # A 61 px dock card crop with a bright column at x=40: on JP, master takes it as the 'L',
+    # crops from x=63, past the right edge, to an empty image, and cv2.copyMakeBorder raises.
+    image = np.zeros((22, 61, 3), dtype=np.uint8)
     image[:, 40] = 255
-    grid = SimpleNamespace(buttons=[SimpleNamespace(area=(0, 0, 63, 22))])
+    grid = SimpleNamespace(buttons=[SimpleNamespace(area=(0, 0, 61, 22))])
 
     records = compare_readings(image, grid, [None], server_name='jp')
 

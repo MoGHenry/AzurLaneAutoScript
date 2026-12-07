@@ -283,7 +283,7 @@ def read_or_error(reader, cell):
         cell (np.ndarray): Crop of one slot.
 
     Returns:
-        tuple[str, int]: Raw and value. If the reading raises, like master on a 63 px dock card in JP
+        tuple[str, int]: Raw and value. If the reading raises, like master on a 61 px dock card in JP
             that crops to an empty image, raw is 'error: ' and the message, value is 0,
             so one slot doesn't end the run.
     """
