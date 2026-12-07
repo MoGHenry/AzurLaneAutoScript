@@ -116,6 +116,7 @@ class LevelOcrDock(GachaUI, Retirement):
             in: any
             out: page_main
         """
+        os.makedirs(folder, exist_ok=True)
         self.retire_page_enter()
         meta['Mode'] = 'dock'
         results = []
