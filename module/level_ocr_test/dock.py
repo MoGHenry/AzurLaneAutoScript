@@ -49,17 +49,41 @@ class LevelOcrDock(Dock):
             out: page_dock
         """
         logger.hr('Dock enter')
-        self.ui_ensure(page_dock)
+        self.ui_get_current_page()
+        if self.ui_current != page_dock:
+            self.ui_goto_main()
+            self.dock_tap_once()
         self.dock_confirm()
         # Sorting and favourite stay as they are in game
         self.dock_filter_set(extra='enhanceable')
 
+    def dock_tap_once(self):
+        """
+        Tap the dock entrance of page_main once, and wait for the ship list without tapping again.
+        ui_goto taps the entrance again every 5s until the ship list shows: on JP with uiautomator2,
+        screenshots lagged seconds behind, so the second tap landed on the open ship list.
+
+        Raises:
+            RequestHumanTakeover: If the ship list doesn't show in 30s.
+
+        Pages:
+            in: page_main
+            out: page_dock
+        """
+        clicked = False
+        for _ in self.loop(timeout=30):
+            if self.appear(DOCK_CHECK, offset=(20, 20)):
+                return
+            if not clicked and self.ui_main_appear_then_click(page_dock):
+                clicked = True
+        logger.critical('Ship list did not show in 30s after tapping the dock entrance, stop')
+        raise RequestHumanTakeover
+
     def dock_confirm(self):
         """
         Wait until the ship list shows for 1s, before tapping DOCK_FILTER.
-        On JP with uiautomator2, screenshots lagged seconds behind: ui_goto tapped the dock entrance again
-        on the open ship list, which opened a ship detail page, and DOCK_FILTER then landed on its
-        gem button, opening the gem purchase popup.
+        On JP with uiautomator2, screenshots lagged seconds behind: a second tap on the dock entrance
+        opened a ship detail page, and DOCK_FILTER then landed on its gem button, opening the gem purchase popup.
 
         Raises:
             RequestHumanTakeover: If a ship detail page shows, or the ship list doesn't hold for 1s in 10s.
