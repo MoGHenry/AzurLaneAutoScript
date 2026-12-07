@@ -65,7 +65,7 @@ def format_dock_report(meta, pages):
 
     Args:
         meta (dict[str, str]): Lines for the head of the report.
-        pages (list[tuple[str, list[Record]]]): Label of each dock page, like 'page 1',
+        pages (list[tuple[str, list[Record]]]): Label of each dock screenshot, like 'page 1 #2',
             and its records from compare_readings() with no expected levels.
 
     Returns:
@@ -87,7 +87,7 @@ def format_dock_report(meta, pages):
 
     lines.append('')
     lines.append('== Summary ==')
-    lines.append('%-9s %-9s %-9s %s' % ('reading', 'level', 'total ms', 'ms per slot'))
+    lines.append('%-9s %-9s %-9s %-11s %s' % ('reading', 'level', 'total ms', 'ms per slot', 'stable'))
     for reading in READINGS:
         records = [record for _, page in pages for record in page if record.reading == reading]
         total = len(records)
@@ -97,9 +97,17 @@ def format_dock_report(meta, pages):
             mean = '%.2f' % (cost / total)
         else:
             mean = '-'
-        lines.append('%-9s %-9s %-9s %s' % (reading, '%s/%s' % (read, total), '%.1f' % cost, mean))
+        # Values of each slot of each page over its screenshots, labels like 'page 1 #2'
+        shots = {}
+        for label, page in pages:
+            for record in page:
+                if record.reading == reading:
+                    shots.setdefault((label.split(' #')[0], record.slot), set()).add(record.value)
+        stable = sum(len(value) == 1 for value in shots.values())
+        lines.append('%-9s %-9s %-9s %-11s %s' % (
+            reading, '%s/%s' % (read, total), '%.1f' % cost, mean, '%s/%s' % (stable, len(shots))))
 
-    # Slots where every reading gives the same value, the rest are worth labelling first
+    # Slots of a screenshot where every reading gives the same value, the rest are worth labelling first
     values = {}
     for index, (_, page) in enumerate(pages):
         for record in page:
@@ -107,6 +115,7 @@ def format_dock_report(meta, pages):
     agree = sum(len(value) == 1 for value in values.values())
     lines.append('Readings agree on %s/%s slots.' % (agree, len(values)))
     lines.append('"level" counts slots read as a level from 1 to 125, the others read as empty or invalid.')
+    lines.append('"stable" counts slots of a page read the same on every screenshot of it.')
     lines.append('Times are one model call per slot; Alas reads all 14 slots in one call.')
     return '\n'.join(lines) + '\n'
 

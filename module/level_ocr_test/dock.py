@@ -30,6 +30,9 @@ def grid_area(grid):
     return first[0], first[1], last[2], last[3]
 
 
+# Screenshots of each page, each read by every reading
+SHOTS = 5
+
 # All 14 cards, to wait until they stop moving
 DOCK_CARDS = Button(area=grid_area(CARD_GRIDS), color=(), button=grid_area(CARD_GRIDS), name='DOCK_CARDS')
 
@@ -59,18 +62,28 @@ class LevelOcrDock(Dock):
         self.dock_filter_set(wait_loading=False)
         self.ui_goto_main()
 
-    def dock_screenshot(self):
+    def dock_screenshots(self):
         """
-        Wait for the cards to stop moving, and return the screenshot.
+        Wait for the cards to stop moving, then take SHOTS screenshots, 1s apart.
+        Each is read on its own, so a misread from one bad frame shows as a disagreement between shots.
 
         Returns:
-            np.ndarray:
+            list[np.ndarray]:
 
         Pages:
             in: page_dock
         """
         self.wait_until_stable(DOCK_CARDS, timer=Timer(1, count=2), timeout=Timer(10, count=20))
-        return self.device.image.copy()
+        images = []
+        interval = Timer(1)
+        for image in self.loop():
+            if interval.reached():
+                images.append(image.copy())
+                interval.reset()
+                logger.info(f'Dock screenshot {len(images)}/{SHOTS}')
+            if len(images) >= SHOTS:
+                break
+        return images
 
     def dock_next_page(self):
         """
@@ -110,18 +123,19 @@ class LevelOcrDock(Dock):
             logger.hr(f'Dock page {page}', level=2)
             if page > 1 and not self.dock_next_page():
                 break
-            image = self.dock_screenshot()
-            label = f'page {page}'
-            save_image(image, os.path.join(folder, f'page_{page}.png'))
+            images = self.dock_screenshots()
             if page == 1:
-                height, width = image.shape[:2]
+                height, width = images[0].shape[:2]
                 meta['Resolution'] = f'{width}x{height}'
-            records = compare_readings(image, CARD_LEVEL_GRIDS, [None] * len(CARD_LEVEL_GRIDS.buttons))
-            levels = [record.value for record in records if record.reading == 'master']
-            logger.attr(label, levels)
-            save_slot_crops(folder, label, image, CARD_LEVEL_GRIDS, records)
-            results.append((label, records))
-            meta['Pages'] = f'{len(results)} of {pages}'
+            for index, image in enumerate(images):
+                label = f'page {page} #{index + 1}'
+                save_image(image, os.path.join(folder, f'page_{page}_{index + 1}.png'))
+                records = compare_readings(image, CARD_LEVEL_GRIDS, [None] * len(CARD_LEVEL_GRIDS.buttons))
+                levels = [record.value for record in records if record.reading == 'master']
+                logger.attr(label, levels)
+                save_slot_crops(folder, label, image, CARD_LEVEL_GRIDS, records)
+                results.append((label, records))
+            meta['Pages'] = f'{page} of {pages}, {SHOTS} screenshots each'
             # Write after each page, so a run that stops early keeps what it got
             write_report(folder, meta, results, formatter=format_dock_report)
         logger.info(f'Results saved to {folder}')

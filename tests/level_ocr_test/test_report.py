@@ -113,3 +113,15 @@ def test_dock_report_summary_counts_levels_read_and_time_per_reading():
     assert lines['master'][3] == '4.93'
     # All readings agree on every card here
     assert 'agree on 28/28' in summary
+
+
+def test_dock_report_counts_slots_read_the_same_on_every_screenshot_of_a_page():
+    changed = [Record(r.slot, r.reading, '7', 7, None, r.cost) if (r.slot, r.reading) == (1, 'whole') else r
+               for r in dock_records()]
+    pages = [('page 1 #1', dock_records()), ('page 1 #2', changed), ('page 2 #1', dock_records())]
+    summary = format_dock_report(META, pages).split('Summary')[-1]
+    lines = {line.split()[0]: line.split() for line in summary.splitlines() if line.strip()}
+
+    # 14 slots on page 1 and 14 on page 2; whole read slot 1 of page 1 differently on #2
+    assert lines['master'][4] == '28/28'
+    assert lines['whole'][4] == '27/28'
