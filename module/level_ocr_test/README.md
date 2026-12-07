@@ -1,6 +1,6 @@
 # 等级OCR测试（Level OCR Test）
 
-**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 5 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves a small crop of every slot, named with the correct level and the readings that got it wrong. A second mode, Dock, reads the levels on the cards of the ship list instead, filtered to enhanceable ships, page by page, 5 screenshots a page, without tapping any card; the dock has no correct levels, so its crops are labelled by hand afterwards. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
+**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 5 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves a small crop of every slot, named with the correct level and the readings that got it wrong. A second mode, Dock, reads the levels on the cards of the ship list instead, filtered to enhanceable ships or not filtered (Dock Filter), page by page, 5 screenshots a page, without tapping any card; the dock has no correct levels, so its crops are labelled by hand afterwards. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
 
 ---
 
@@ -53,6 +53,8 @@
 | `whole` | 整段读 `LV.125`，读完后在文字里去掉前面的 `LV.` |
 | `two_pass` | 先按 `whole` 读；读出来的等级不合理的格子，在图上找到 `.` 的位置，只裁右边的数字再读一次 |
 
+某种读法在一格上报错（比如日服 `master` 在 63 px 宽的船坞卡片上把右边缘当成 `L`，裁出空图，OpenCV 报错）时，这一格记 0，原始输出写成 `error: ` 加报错信息，测试接着跑。
+
 **结束时**：如果原来自律寻敌是开的，回到记下状态的那张图的出击准备页把它打开，然后回主界面。中途出错停下时不会自动恢复，需要自己在游戏里打开。
 
 ## 结果怎么用
@@ -80,23 +82,23 @@
 
 用来收集 LevelOcr 读船坞卡片等级的数据。只截图、对比读法，不点任何卡片。
 
-**设置**：「模式」选「船坞」，「船坞页数」填要读几页（1~100，每页 14 张卡片）。关卡和舰队的设置在这个模式下不用。
+**设置**：「模式」选「船坞」，「船坞页数」填要读几页（1~100，每页 14 张卡片），「船坞筛选」选「可强化」或「无限制」。关卡和舰队的设置在这个模式下不用。
 
 **测试逻辑**：
 
 1. 从主界面进舰船列表（ドック）。
-2. 筛选改成「可强化」。排序按等级，升降序保持游戏里原来的样子。
+2. 「其他」筛选改成「船坞筛选」选的那项。「可强化」只剩还能强化的船，等级多在 70 上下；「无限制」不筛选，等级更杂。排序按等级，升降序保持游戏里原来的样子。
 3. 每页等卡片不再变化后，隔 1 秒截一张，共 5 张；每张的 14 格每格用三种读法各读一次。读 5 遍是为了看出单张截图的偶然误差。
 4. 用滚动条翻到下一页，直到读够页数，或者滚动条到底。
 5. 筛选改回「无限制」，回主界面。
 
-翻页后卡片不会对齐到固定的格子上，所以第 2 页起裁图可能切到卡片中间，读数也可能不准。每页的整图都存下来，可以事后按图重新裁。滚到底时最后一页可能只滚动了不到一页，和上一页有重复的卡片，汇总里会重复计数。
+翻页后卡片不会对齐到固定的格子上，整体往下错开几十像素。每张截图先用第 1 页第一张卡的「Lv.」当模板，在每列卡片上找「Lv.」，求出卡片往下错开多少，再把裁切的格子一起下移；报告开头的「Page N offset」是每张截图的下移像素，第 1 页应为 0。每页的整图也都存下来。滚到底时最后一页可能只滚动了不到一页，和上一页有重复的卡片，汇总里会重复计数。
 
 **结果**也在 `log/level_ocr_test/<运行时间>/` 里：
 
 | 文件 | 内容 |
 | --- | --- |
-| `report.txt` | 开头是服务器、分辨率、截图方式、读了几页；然后每张截图一段，每格每种读法一行：模型原始输出、最终值、耗时；最后是每种读法读出等级的格数、耗时、5 张截图读数都一样的格数（`stable`），以及同一张截图上三种读法读数一致的格数 |
+| `report.txt` | 开头是服务器、分辨率、截图方式、筛选、读了几页、每页的下移像素；然后每张截图一段，每格每种读法一行：模型原始输出、最终值、耗时；最后是每种读法读出等级的格数、耗时、5 张截图读数都一样的格数（`stable`），以及同一张截图上三种读法读数一致的格数 |
 | `page_<页>_<第几张>.png` | 每张截图的整图 |
 | `page_<页>_<第几张>_slot<格>.png` | 每张截图每格的等级裁图，格子从左上开始按行编号，0~6 是上排，7~13 是下排 |
 

@@ -329,7 +329,9 @@ class LevelOcrTest(CampaignRun):
         logger.attr('LevelOcrTest_Mode', mode)
         if mode == 'dock':
             pages = self.get_dock_pages()
-            LevelOcrDock(config=self.config, device=self.device).run(pages, folder, meta)
+            extra = self.config.LevelOcrTest_DockFilter
+            logger.attr('DockFilter', extra)
+            LevelOcrDock(config=self.config, device=self.device).run(pages, extra, folder, meta)
         elif mode == 'sidebar':
             self.sidebar_run(folder, meta)
         else:

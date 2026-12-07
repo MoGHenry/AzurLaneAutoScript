@@ -519,6 +519,7 @@ class GeneratedConfig:
     # Group `LevelOcrTest`
     LevelOcrTest_Mode = 'sidebar'  # sidebar, dock
     LevelOcrTest_DockPages = 1
+    LevelOcrTest_DockFilter = 'enhanceable'  # enhanceable, no_limit
     LevelOcrTest_Stage = '1-4'
     LevelOcrTest_All = False
     LevelOcrTest_Fleet1 = 1  # 1, 2, 3, 4, 5, 6

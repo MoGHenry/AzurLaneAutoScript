@@ -2141,6 +2141,7 @@
     "LevelOcrTest": {
       "Mode": "sidebar",
       "DockPages": 1,
+      "DockFilter": "enhanceable",
       "Stage": "1-4",
       "All": false,
       "Fleet1": 1,

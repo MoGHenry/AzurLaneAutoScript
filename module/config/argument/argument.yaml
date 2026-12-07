@@ -914,6 +914,9 @@ LevelOcrTest:
     value: sidebar
     option: [ sidebar, dock ]
   DockPages: 1
+  DockFilter:
+    value: enhanceable
+    option: [ enhanceable, no_limit ]
   Stage: 1-4
   All: false
   Fleet1:

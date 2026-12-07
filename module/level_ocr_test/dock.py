@@ -7,9 +7,12 @@ The dock has no correct levels to compare with, the crops are labelled by hand a
 """
 import os
 
+import cv2
+import numpy as np
+
 from module.base.button import Button
 from module.base.timer import Timer
-from module.base.utils import save_image
+from module.base.utils import crop, save_image
 from module.exception import RequestHumanTakeover
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
@@ -35,14 +38,59 @@ def grid_area(grid):
 # Screenshots of each dock page and of each fleet sidebar, each read by every reading
 SHOTS = 5
 
+# Distance between the tops of two card rows
+CARD_PITCH = CARD_LEVEL_GRIDS.buttons[7].area[1] - CARD_LEVEL_GRIDS.buttons[0].area[1]
+# Width of "Lv." on the left of a level crop, the same on every card
+TEMPLATE_WIDTH = 24
+# Horizontal tolerance of the template match
+TEMPLATE_SLIDE = 3
+
+
+def level_template(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot of the ship list as it opens, cards on the grid.
+
+    Returns:
+        np.ndarray: "Lv." of the first card, grey.
+    """
+    x1, y1, _, y2 = CARD_LEVEL_GRIDS.buttons[0].area
+    return cv2.cvtColor(crop(image, (x1, y1, x1 + TEMPLATE_WIDTH, y2)), cv2.COLOR_RGB2GRAY)
+
+
+def card_offset(image, template):
+    """
+    The cards don't snap to the grid after a scroll. Find how far they moved down,
+    by matching "Lv." at each card's column, summed over all cards.
+
+    Args:
+        image (np.ndarray): Screenshot of the ship list.
+        template (np.ndarray): From level_template().
+
+    Returns:
+        int: Pixels the cards are below CARD_LEVEL_GRIDS, 0 to CARD_PITCH - 1.
+    """
+    grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    height = template.shape[0]
+    total = np.zeros(CARD_PITCH, dtype=np.float32)
+    for button in CARD_LEVEL_GRIDS.buttons:
+        x1, y1, _, _ = button.area
+        strip = grey[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_SLIDE:x1 + TEMPLATE_WIDTH + TEMPLATE_SLIDE]
+        result = cv2.matchTemplate(strip, template, cv2.TM_CCOEFF_NORMED)
+        total += result.max(axis=1)
+    return int(total.argmax())
+
 # All 14 cards, to wait until they stop moving
 DOCK_CARDS = Button(area=grid_area(CARD_GRIDS), color=(), button=grid_area(CARD_GRIDS), name='DOCK_CARDS')
 
 
 class LevelOcrDock(Dock):
-    def dock_enter(self):
+    def dock_enter(self, extra):
         """
-        Open the ship list, filtered to enhanceable ships.
+        Open the ship list, with the extra filter.
+
+        Args:
+            extra (str): 'enhanceable' or 'no_limit', from DockFilter.
 
         Pages:
             in: any
@@ -55,7 +103,7 @@ class LevelOcrDock(Dock):
             self.dock_tap_once()
         self.dock_confirm()
         # Sorting and favourite stay as they are in game
-        self.dock_filter_set(extra='enhanceable')
+        self.dock_filter_set(extra=extra)
 
     def dock_tap_once(self):
         """
@@ -154,15 +202,15 @@ class LevelOcrDock(Dock):
         if DOCK_SCROLL.at_bottom(main=self):
             logger.info('Dock scroll reached bottom')
             return False
-        # The cards don't snap to the grid after a scroll, crops of later pages may cut through cards.
-        # The whole page is saved, to crop again offline.
+        # The cards don't snap to the grid after a scroll, run() moves the crops by card_offset()
         DOCK_SCROLL.next_page(main=self)
         return True
 
-    def run(self, pages, folder, meta):
+    def run(self, pages, extra, folder, meta):
         """
         Args:
             pages (int): Pages to read, from parse_pages().
+            extra (str): Extra filter of the ship list, from DockFilter.
             folder (str): Output folder of this run.
             meta (dict[str, str]): Head of the report.
 
@@ -171,8 +219,9 @@ class LevelOcrDock(Dock):
             out: page_main
         """
         os.makedirs(folder, exist_ok=True)
-        self.dock_enter()
+        self.dock_enter(extra)
         meta['Mode'] = 'dock'
+        meta['Filter'] = extra
         results = []
         for page in range(1, pages + 1):
             logger.hr(f'Dock page {page}', level=2)
@@ -182,14 +231,21 @@ class LevelOcrDock(Dock):
             if page == 1:
                 height, width = images[0].shape[:2]
                 meta['Resolution'] = f'{width}x{height}'
+                # The ship list opens with its cards on the grid
+                template = level_template(images[0])
+            offsets = []
             for index, image in enumerate(images):
                 label = f'page {page} #{index + 1}'
                 save_image(image, os.path.join(folder, f'page_{page}_{index + 1}.png'))
-                records = compare_readings(image, CARD_LEVEL_GRIDS, [None] * len(CARD_LEVEL_GRIDS.buttons))
+                offset = card_offset(image, template)
+                offsets.append(offset)
+                grid = CARD_LEVEL_GRIDS.move((0, offset))
+                records = compare_readings(image, grid, [None] * len(grid.buttons))
                 levels = [record.value for record in records if record.reading == 'master']
-                logger.attr(label, levels)
-                save_slot_crops(folder, label, image, CARD_LEVEL_GRIDS, records)
+                logger.attr(f'{label} offset {offset}', levels)
+                save_slot_crops(folder, label, image, grid, records)
                 results.append((label, records))
+            meta[f'Page {page} offset'] = ' '.join(str(offset) for offset in offsets)
             meta['Pages'] = f'{page} of {pages}, {SHOTS} screenshots each'
             # Write after each page, so a run that stops early keeps what it got
             write_report(folder, meta, results, formatter=format_dock_report)
