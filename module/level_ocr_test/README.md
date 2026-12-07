@@ -120,5 +120,7 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - `digit_count`：`count_digits()` 数 `.` 右边有几个字形，跟整段读出的位数比。
   - `cross_check`：整段读和第二遍的读数一致才通过，第二遍每格都跑。
   - `template`：`read_template()` 用数字模板读，跟整段读出的数字比。
+  - `digit_count_crop`：校验同 `digit_count`；第二遍不从 `locate_dot` 找到的 `.` 右边裁，而是从 `count_digits()` 找到的第一位数字左边 1 px 裁，还是 LevelOcr 的灰度图、纯数字读。
 - 报告：各方案的最终准确率（按数据来源分）、读一组 6 格的平均耗时（跟只整段读比，超过 2 倍的不入选）、各检测部件逐格的判断对不对、各方案的校验对整段读读错的格子拦下了几个，最后按票里的规则选出胜者。
+- 加 `--held-out` 会把 #29 的侧边栏数据（每格都存了裁图）作为单独一组一起评测，用来检查按 #28 数据调出来的方案在没见过的格子上行不行。
 - 数字模板在 `digit_templates/`，是从那 25 张截图上切的。加 `--build-templates` 重新切。所以模板在这 25 张上是样本内，在 #23、#24 的裁图上才是样本外。
