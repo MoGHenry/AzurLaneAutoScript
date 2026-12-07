@@ -10194,6 +10194,15 @@
           "no_limit"
         ]
       },
+      "DockSort": {
+        "type": "select",
+        "value": "keep",
+        "option": [
+          "keep",
+          "ascending",
+          "descending"
+        ]
+      },
       "Stage": {
         "type": "input",
         "value": "1-4"

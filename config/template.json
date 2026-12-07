@@ -2142,6 +2142,7 @@
       "Mode": "sidebar",
       "DockPages": 1,
       "DockFilter": "enhanceable",
+      "DockSort": "keep",
       "Stage": "1-4",
       "All": false,
       "Fleet1": 1,

@@ -3022,13 +3022,20 @@
     },
     "DockPages": {
       "name": "Dock Pages",
-      "help": "Pages to read in dock mode, 1 to 100, 14 cards a page; stops early at the bottom of the dock\nThe list is filtered as Dock Filter says and sorted by level, ascending or descending as in game"
+      "help": "Pages to read in dock mode, 1 to 100, 14 cards a page; stops early at the bottom of the dock\nThe list is filtered as Dock Filter says and sorted as Dock Sort says"
     },
     "DockFilter": {
       "name": "Dock Filter",
       "help": "The extra filter of the ship list in dock mode; it is reset to no limit at the end\nEnhanceable: only ships that can still be enhanced, mostly around level 70\nNo limit: no filter, sorted by level, so more kinds of levels show (1 digit, 100 to 125, oathed ships)",
       "enhanceable": "Enhanceable",
       "no_limit": "No limit"
+    },
+    "DockSort": {
+      "name": "Dock Sort",
+      "help": "Sorting of the ship list by level in dock mode; when the test ends normally it is changed back, unless it couldn't be read\nKeep: as it is in game\nAscending: lowest levels first; with Dock Filter set to No limit, 1 and 2 digit levels show\nDescending: highest levels first",
+      "keep": "Keep",
+      "ascending": "Ascending",
+      "descending": "Descending"
     },
     "Stage": {
       "name": "Stages",

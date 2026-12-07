@@ -2,7 +2,7 @@
 Dock mode of LevelOcrTest: read the levels on the cards of the ship list, page by page.
 LevelOcr reads dock cards too, in LevelScanner of retirement and in adding tactical class students.
 
-Only the filter is changed, and reset at the end; no card is tapped.
+Only the filter and the sorting are changed, and reset at the end; no card is tapped.
 The dock has no correct levels to compare with, the crops are labelled by hand afterwards.
 """
 import os
@@ -18,7 +18,7 @@ from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
 from module.logger import logger
 from module.retire.assets import DOCK_CHECK, SHIP_DETAIL_CHECK
-from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL, Dock
+from module.retire.dock import CARD_GRIDS, CARD_LEVEL_GRIDS, DOCK_SCROLL, DOCK_SORTING, Dock
 from module.ui.page import page_dock
 
 
@@ -85,12 +85,20 @@ DOCK_CARDS = Button(area=grid_area(CARD_GRIDS), color=(), button=grid_area(CARD_
 
 
 class LevelOcrDock(Dock):
-    def dock_enter(self, extra):
+    # State of DOCK_SORTING that dock_enter() changed, 'Ascending' or 'Descending', restored by dock_leave();
+    # None if dock_enter() kept it, or didn't know it
+    sort_before = None
+
+    def dock_enter(self, extra, sort):
         """
-        Open the ship list, with the extra filter.
+        Open the ship list, with the extra filter and the sorting.
 
         Args:
             extra (str): 'enhanceable' or 'no_limit', from DockFilter.
+            sort (str): 'keep', 'ascending' or 'descending', from DockSort.
+
+        Returns:
+            str: Sorting the cards are read in, for the report, like 'ascending (was Descending)'.
 
         Pages:
             in: any
@@ -102,8 +110,27 @@ class LevelOcrDock(Dock):
             self.ui_goto_main()
             self.dock_tap_once()
         self.dock_confirm()
-        # Sorting and favourite stay as they are in game
+        # Favourite stays as it is in game
         self.dock_filter_set(extra=extra)
+        # Read in every case, so that the report says the order the cards were read in
+        self.device.screenshot()
+        before = DOCK_SORTING.get(main=self)
+        logger.attr('DockSortBefore', before)
+        if sort == 'keep':
+            return f'keep ({before})'
+        if sort == 'ascending':
+            descending = False
+        elif sort == 'descending':
+            descending = True
+        else:
+            logger.warning(f'Unknown DockSort: {sort}, sorting kept as it is')
+            return f'keep ({before})'
+        if before == 'unknown':
+            logger.warning('Sorting of the ship list is not known, it is not restored at the end')
+        else:
+            self.sort_before = before
+        self.dock_sort_method_dsc_set(descending)
+        return f'{sort} (was {before})'
 
     def dock_tap_once(self):
         """
@@ -156,12 +183,15 @@ class LevelOcrDock(Dock):
 
     def dock_leave(self):
         """
-        Reset the filter, as other tasks expect the dock unfiltered, and go to page_main.
+        Restore the sorting dock_enter() changed, reset the filter, as other tasks expect the dock unfiltered,
+        and go to page_main.
 
         Pages:
             in: page_dock
             out: page_main
         """
+        if self.sort_before is not None:
+            self.dock_sort_method_dsc_set(self.sort_before == 'Descending', wait_loading=False)
         self.dock_filter_set(wait_loading=False)
         self.ui_goto_main()
 
@@ -206,11 +236,12 @@ class LevelOcrDock(Dock):
         DOCK_SCROLL.next_page(main=self)
         return True
 
-    def run(self, pages, extra, folder, meta):
+    def run(self, pages, extra, sort, folder, meta):
         """
         Args:
             pages (int): Pages to read, from parse_pages().
             extra (str): Extra filter of the ship list, from DockFilter.
+            sort (str): Sorting of the ship list, from DockSort.
             folder (str): Output folder of this run.
             meta (dict[str, str]): Head of the report.
 
@@ -219,9 +250,10 @@ class LevelOcrDock(Dock):
             out: page_main
         """
         os.makedirs(folder, exist_ok=True)
-        self.dock_enter(extra)
+        sorting = self.dock_enter(extra, sort)
         meta['Mode'] = 'dock'
         meta['Filter'] = extra
+        meta['Sort'] = sorting
         # Updated after each page, set here to stay above the offsets in the report
         meta['Pages'] = f'0 of {pages}, {SHOTS} screenshots each'
         results = []

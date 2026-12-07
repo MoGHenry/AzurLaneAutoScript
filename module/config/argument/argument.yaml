@@ -917,6 +917,9 @@ LevelOcrTest:
   DockFilter:
     value: enhanceable
     option: [ enhanceable, no_limit ]
+  DockSort:
+    value: keep
+    option: [ keep, ascending, descending ]
   Stage: 1-4
   All: false
   Fleet1:
