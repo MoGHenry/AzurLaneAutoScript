@@ -32,7 +32,7 @@ def grid_area(grid):
     return first[0], first[1], last[2], last[3]
 
 
-# Screenshots of each page, each read by every reading
+# Screenshots of each dock page and of each fleet sidebar, each read by every reading
 SHOTS = 5
 
 # All 14 cards, to wait until they stop moving

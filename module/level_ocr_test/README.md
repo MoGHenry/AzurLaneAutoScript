@@ -1,6 +1,6 @@
 # 等级OCR测试（Level OCR Test）
 
-**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 3 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves a small crop of every slot, named with the correct level and the readings that got it wrong. A second mode, Dock, reads the levels on the cards of the ship list instead, filtered to enhanceable ships, page by page, 5 screenshots a page, without tapping any card; the dock has no correct levels, so its crops are labelled by hand afterwards. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
+**English summary.** A tool task on a test branch that collects data on how Alas reads ship levels from the fleet sidebar in a map. Start it by hand from the GUI, under Tool → Level OCR Test. Fill in the stages, the fleets, and the correct level of each ship. The tool enters each stage in turn, takes 5 screenshots of the sidebar for each fleet, then withdraws without any battle. On every screenshot it runs three ways of reading the levels side by side. It writes a text report with each slot's raw OCR output, final value, right or wrong and time, and an accuracy summary per reading. It also saves a small crop of every slot, named with the correct level and the readings that got it wrong. A second mode, Dock, reads the levels on the cards of the ship list instead, filtered to enhanceable ships, page by page, 5 screenshots a page, without tapping any card; the dock has no correct levels, so its crops are labelled by hand afterwards. Send the maintainer the `report.txt` file, `example.png`, and the crops, all from the run's folder under `log/level_ocr_test/`. The tool is only for collecting data, and its branch is deleted once the fix is settled.
 
 ---
 
@@ -41,8 +41,8 @@
 
 1. 进到这张图的出击准备页。章节或关卡未解锁、点了进不去时，打 warning、跳过这张图，接着测下一张。
 2. 第一张进得去的图上记下游戏里「自律寻敌」的状态。进图前把自律寻敌关掉，这样进图后不会自己开打；「清图模式」保持原样不动。
-3. 进图后，等侧边栏不再变化，隔 1 秒截一张，共 3 张。
-4. 填了二队时，切到二队，再等侧边栏稳定、截 3 张。没填二队就不切换舰队。1-4 这类前期关卡只能带一支舰队，这时打 warning、只测一队，跳过这张图的二队。
+3. 进图后，等侧边栏不再变化，隔 1 秒截一张，共 5 张。
+4. 填了二队时，切到二队，再等侧边栏稳定、截 5 张。没填二队就不切换舰队。1-4 这类前期关卡只能带一支舰队，这时打 warning、只测一队，跳过这张图的二队。
 5. 撤退，回到关卡页，进下一张图。
 
 **每张截图**同时跑三种读法，每种都是代码的副本，不管分支上 Alas 本身的 LevelOcr 怎么写，比的都是同一份代码：
@@ -70,7 +70,7 @@
 看报告时：
 
 - 汇总表里每种读法的准确率可以直接比较。读错的格子，看 `raw` 一列能知道模型读出了什么。
-- 同一格的 3 张截图结果不一样，说明这一格读得不稳定。
+- 同一格的 5 张截图结果不一样，说明这一格读得不稳定。
 - 耗时是每格单独调一次模型的时间；Alas 平时是 6 格一次读完，实际会更快。耗时适合在读法之间比较，不适合当绝对值看。
 - 每张图背景不同，所以按关卡看哪里读错，能看出颜色处理在哪种背景下不可靠。
 

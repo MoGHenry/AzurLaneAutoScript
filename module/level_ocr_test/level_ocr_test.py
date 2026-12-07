@@ -16,14 +16,13 @@ from module.base.utils import save_image
 from module.campaign.run import CampaignRun
 from module.exception import CampaignEnd, GameTooManyClickError, RequestHumanTakeover, ScriptEnd
 from module.handler.fast_forward import AUTO_SEARCH, CLEAR_MODE
-from module.level_ocr_test.dock import LevelOcrDock
+from module.level_ocr_test.dock import SHOTS, LevelOcrDock
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import save_slot_crops, write_report
 from module.level_ocr_test.settings import SettingError, parse_fleets, parse_pages, parse_stages
 from module.logger import logger
 
 OUTPUT_FOLDER = './log/level_ocr_test'
-SHOTS = 3
 
 
 class LevelOcrTest(CampaignRun):

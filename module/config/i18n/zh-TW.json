@@ -3059,7 +3059,7 @@
     },
     "Fleet2Level": {
       "name": "Fleet 2 Levels",
-      "help": "Correct levels of the 6 ships in fleet 2, in the same form as Fleet 1 Levels\nLeave it empty to enter with fleet 1 alone and never switch fleets; fill it to take 3 screenshots of each fleet in every stage"
+      "help": "Correct levels of the 6 ships in fleet 2, in the same form as Fleet 1 Levels\nLeave it empty to enter with fleet 1 alone and never switch fleets; fill it to take 5 screenshots of each fleet in every stage"
     }
   },
   "Storage": {
