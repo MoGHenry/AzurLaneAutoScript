@@ -31,16 +31,19 @@ DATA_RUNS = {
 
 
 class Cell:
-    def __init__(self, source, group, slot, image, expected):
+    def __init__(self, source, group, slot, image, expected, kind='sidebar'):
         """
         Args:
-            source (str): 'captures', or the ticket of a run, like '#24'.
+            source (str): 'captures', or the ticket of a run, like '#24' or '#29 dock'.
             group (str): The screenshot the slot is from, like 'd3_lv_1.png' or '20261206_183700 12-4 fleet 2 #2'.
                 Slots of one group are read together, as LevelOcr reads a sidebar.
-            slot (int): 0 to 5, from top to bottom of the sidebar.
-            image (np.ndarray): RGB crop of the slot, 68x19 on JP.
+            slot (int): 0 to 5, from top to bottom of the sidebar, or 0 to 13 on a dock page,
+                0 to 6 the top row.
+            image (np.ndarray): RGB crop of the slot, 68x19 on the JP sidebar, 62x22 on a JP dock card.
             expected (int): Correct level, 0 for an empty slot.
+            kind (str): 'sidebar' or 'dock'.
         """
+        self.kind = kind
         self.source = source
         self.group = group
         self.slot = slot
@@ -139,6 +142,51 @@ def load_held_out():
         for cell in load_run(run):
             cell.source = ticket
             cells.append(cell)
+    return cells
+
+
+# Dock runs with every card's correct level labelled by hand from its crops, in labels.json beside report.txt:
+# key 'page N', value the 14 levels of the page, the top row of 7 cards first.
+# #29: the ship list not filtered, sorted by level, 5 pages, levels 103 to 125.
+DOCK_RUNS = {
+    '20261207_153749': '#29 dock',
+}
+
+
+def load_dock_run(run, folder=RUNS):
+    """
+    Returns:
+        list[Cell]: Every card crop of the pages labels.json has, empty if the run or its labels are not there.
+    """
+    path = os.path.join(folder, run)
+    if not os.path.exists(os.path.join(path, 'labels.json')):
+        return []
+    with open(os.path.join(path, 'labels.json'), encoding='utf-8') as f:
+        labels = json.load(f)
+    cells = []
+    for name in sorted(os.listdir(path)):
+        match = re.match(r'page_(\d+)_(\d+)_slot(\d+)\.png$', name)
+        if not match:
+            continue
+        page, number, slot = match.group(1), match.group(2), int(match.group(3))
+        levels = labels.get('page %s' % page)
+        if levels is None:
+            logger.warning('No labels in %s for page %s, %s skipped' % (run, page, name))
+            continue
+        group = '%s page %s #%s' % (run, page, number)
+        cells.append(Cell(DOCK_RUNS.get(run, run), group, slot, load_image(os.path.join(path, name)),
+                          levels[slot], kind='dock'))
+    return cells
+
+
+def load_dock():
+    """
+    Returns:
+        list[Cell]: Every labelled card of the runs of DOCK_RUNS.
+    """
+    cells = []
+    for run in DOCK_RUNS:
+        cells += load_dock_run(run)
     return cells
 
 

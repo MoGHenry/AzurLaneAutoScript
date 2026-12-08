@@ -1,0 +1,103 @@
+"""Counting in the evaluation report of #32, fed with slots whose readings are made up and counted by hand."""
+import json
+
+import cv2
+import numpy as np
+
+from module.level_ocr_test.dataset import Cell, load_dock_run
+from module.level_ocr_test.evaluate import RIGHT, WRONG_LEVEL, ZERO, outcome, tally
+
+
+def test_outcome_tells_a_wrong_level_from_a_zero():
+    assert outcome(125, 125) == RIGHT
+    assert outcome(0, 0) == RIGHT
+    # Alas checks the level for an upgrade with a wrong level, and skips the check with 0
+    assert outcome(125, 25) == WRONG_LEVEL
+    assert outcome(125, 0) == ZERO
+    # An empty slot read as a level is a wrong level too
+    assert outcome(0, 1) == WRONG_LEVEL
+
+
+def made_up_rows():
+    """
+    Returns:
+        list[tuple[Cell, int]]: 8 slots and the level a reading gives each.
+    """
+    def cell(source, kind, expected):
+        return Cell(source, 'made up', 0, None, expected, kind=kind)
+
+    return [
+        (cell('#24', 'sidebar', 0), 0),  # empty, right
+        (cell('#24', 'sidebar', 0), 1),  # empty, wrong level
+        (cell('#24', 'sidebar', 7), 7),  # 1 digit, right
+        (cell('#24', 'sidebar', 70), 0),  # 2 digits, zero
+        (cell('#29', 'sidebar', 125), 25),  # 3 digits, wrong level
+        (cell('#29 dock', 'dock', 120), 120),  # 3 digits, right
+        (cell('#29 dock', 'dock', 120), 0),  # 3 digits, zero
+        (cell('#29 dock', 'dock', 104), 10),  # 3 digits, wrong level
+    ]
+
+
+def test_tally_by_kind_counts_each_outcome():
+    counts = tally(made_up_rows(), 'kind')
+
+    assert list(counts) == ['sidebar', 'dock']
+    assert counts['sidebar'] == {RIGHT: 2, WRONG_LEVEL: 2, ZERO: 1, 'total': 5}
+    assert counts['dock'] == {RIGHT: 1, WRONG_LEVEL: 1, ZERO: 1, 'total': 3}
+
+
+def test_tally_by_source_keeps_the_order_sources_come_in():
+    counts = tally(made_up_rows(), 'source')
+
+    assert list(counts) == ['#24', '#29', '#29 dock']
+    assert counts['#29'] == {RIGHT: 0, WRONG_LEVEL: 1, ZERO: 0, 'total': 1}
+
+
+def test_tally_by_digits_orders_empty_then_1_to_3_digits():
+    counts = tally(made_up_rows()[::-1], 'digits')
+
+    assert list(counts) == ['empty', '1 digit', '2 digits', '3 digits']
+    assert counts['empty'] == {RIGHT: 1, WRONG_LEVEL: 1, ZERO: 0, 'total': 2}
+    assert counts['1 digit'] == {RIGHT: 1, WRONG_LEVEL: 0, ZERO: 0, 'total': 1}
+    assert counts['2 digits'] == {RIGHT: 0, WRONG_LEVEL: 0, ZERO: 1, 'total': 1}
+    assert counts['3 digits'] == {RIGHT: 1, WRONG_LEVEL: 2, ZERO: 1, 'total': 4}
+
+
+def test_tally_by_digits_leaves_out_digit_counts_with_no_slot():
+    rows = [row for row in made_up_rows() if row[0].kind == 'dock']
+
+    assert list(tally(rows, 'digits')) == ['3 digits']
+
+
+def write_dock_run(folder):
+    """
+    A dock run of 2 pages with 4 slot crops, the whole screenshot, and labels of page 1 only.
+    """
+    folder.mkdir()
+    labels = {'page 1': [125] * 7 + [120] * 6 + [104]}
+    (folder / 'labels.json').write_text(json.dumps(labels), encoding='utf-8')
+    image = np.zeros((22, 62, 3), dtype=np.uint8)
+    for name in ['page_1_1.png', 'page_1_1_slot0.png', 'page_1_1_slot13.png', 'page_1_2_slot7.png',
+                 'page_2_1_slot0.png']:
+        cv2.imwrite(str(folder / name), image)
+
+
+def test_load_dock_run_gives_each_crop_the_label_of_its_page_and_slot(tmp_path):
+    write_dock_run(tmp_path / '20261207_153749')
+
+    cells = load_dock_run('20261207_153749', folder=str(tmp_path))
+
+    assert [(cell.group, cell.slot, cell.expected) for cell in cells] == [
+        ('20261207_153749 page 1 #1', 0, 125),
+        ('20261207_153749 page 1 #1', 13, 104),
+        ('20261207_153749 page 1 #2', 7, 120),
+    ]
+    assert all(cell.kind == 'dock' for cell in cells)
+    assert all(cell.source == '#29 dock' for cell in cells)
+    assert cells[0].image.shape == (22, 62, 3)
+
+
+def test_load_dock_run_without_labels_gives_no_slot(tmp_path):
+    (tmp_path / '20261207_150552').mkdir()
+
+    assert load_dock_run('20261207_150552', folder=str(tmp_path)) == []

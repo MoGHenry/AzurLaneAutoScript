@@ -110,7 +110,7 @@
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \
-  python -m module.level_ocr_test.evaluate --output log/level_ocr_test/detection.md
+  python -m module.level_ocr_test.evaluate --held-out --dock --output log/level_ocr_test/detection.md
 ```
 
 - 数据：`dataset.py` 列出的 `collection/combat/level/captures/` 25 张截图（正确等级在 `levels.json`），和 `log/level_ocr_test/` 里 #23、#24 几次运行存下的裁图（正确等级在各自的 `report.txt`）。都不进仓库，换一台机器要先拷过来。
@@ -121,6 +121,10 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - `cross_check`：整段读和第二遍的读数一致才通过，第二遍每格都跑。
   - `template`：`read_template()` 用数字模板读，跟整段读出的数字比。
   - `digit_count_crop`：校验同 `digit_count`；第二遍不从 `locate_dot` 找到的 `.` 右边裁，而是从 `count_digits()` 找到的第一位数字左边 1 px 裁，还是 LevelOcr 的灰度图、纯数字读。
-- 报告：各方案的最终准确率（按数据来源分）、读一组 6 格的平均耗时（跟只整段读比，超过 2 倍的不入选）、各检测部件逐格的判断对不对、各方案的校验对整段读读错的格子拦下了几个，最后按票里的规则选出胜者。
+- 报告：各方案的最终准确率（按数据来源分）、错等级和记 0 的格数、按位数拆开的准确率、读一组格子的平均和最坏耗时（平均跟只整段读比，侧边栏或船坞有一个超过 2 倍就不入选）、各读法读错的格子、各检测部件逐格的判断对不对、各方案的校验对整段读读错的格子拦下了几个，最后按票里的规则选出胜者。
 - 加 `--held-out` 会把 #29 的侧边栏数据（每格都存了裁图）作为单独一组一起评测，用来检查按 #28 数据调出来的方案在没见过的格子上行不行。
+- 加 `--dock` 会把船坞数据一起评测：`dataset.py` 的 `DOCK_RUNS` 里列的运行，正确等级是人工对着裁图标的，存在运行文件夹的 `labels.json`（键 `page N`，值这一页 14 张卡的等级，先上排 7 张）。现在只有 #29 的 `20261207_153749`。
+- 基线（#32）：除了各方案，表里还有上游 master 的 LevelOcr（`master`，找 `L`）和只整段读（`whole`）。退役扫描现在就用 master 的 LevelOcr 读船坞卡片，所以船坞上也要有 master 的数字。两者都是一组格子一次模型调用，跟 LevelOcr 一样。
+- 读错分两种，分开数：**错等级**（不是 0 也不是正确等级，空位读出等级也算），Alas 拿它判断升级，是真正的风险；**记 0**（有船的格子读成 0），Alas 当空位跳过检查，是安全失败。准确率再按侧边栏 / 船坞和正确等级的位数（空位、1 位、2 位、3 位）拆开。
+- 耗时分侧边栏（25 张截图，每组 6 格）和船坞（每组 14 格）两张表，每张有平均每组耗时和最坏情况（每格都走第二遍），都跟只整段读比。
 - 数字模板在 `digit_templates/`，是从那 25 张截图上切的。加 `--build-templates` 重新切。所以模板在这 25 张上是样本内，在 #23、#24 的裁图上才是样本外。

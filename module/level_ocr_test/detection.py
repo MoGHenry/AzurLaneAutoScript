@@ -15,12 +15,13 @@ instead of using the grey image of LevelOcr, where the sea behind an empty slot 
 Measured on the JP 68x19 sidebar slot only.
 """
 import os
+from collections import OrderedDict
 
 import cv2
 import numpy as np
 
 from module.base.utils import rgb2luma
-from module.level_ocr_test.readings import TwoPassLevelOcr, is_level, revise
+from module.level_ocr_test.readings import MasterLevelOcr, TwoPassLevelOcr, is_level, revise
 
 # Luma of a text pixel. Every value from 90, the lowest tried, to 188 tells every slot of the data right;
 # from 189 some ships are taken as empty.
@@ -376,7 +377,40 @@ def read_second_at_digits(reader, images):
     return results
 
 
-def run_scheme(scheme, images):
+_master_reader = []
+
+
+def read_master(images):
+    """
+    LevelOcr of upstream master over a group of slots: pre_process on each, then one model call, as Ocr.ocr does.
+
+    Args:
+        images (list[np.ndarray]): RGB crops of the slots of one screenshot.
+
+    Returns:
+        list[tuple[str, int]]: Model output and level of each slot. A slot whose pre_process raises,
+            like a 62 px JP dock card cropped to an empty image, gets 'error: ' and the message, and 0,
+            where master would raise on the whole group.
+    """
+    if not _master_reader:
+        _master_reader.append(MasterLevelOcr('jp'))
+    reader = _master_reader[0]
+    results = [('', 0)] * len(images)
+    greys = OrderedDict()
+    for index, image in enumerate(images):
+        try:
+            greys[index] = reader.pre_process(image)
+        except cv2.error as e:
+            results[index] = ('error: %s' % str(e).strip().splitlines()[-1], 0)
+    if greys:
+        raws = reader.cnocr.atomic_ocr_for_single_lines(list(greys.values()), reader.alphabet)
+        for index, raw in zip(greys, raws):
+            raw = ''.join(raw)
+            results[index] = (raw, reader.after_process(raw))
+    return results
+
+
+def run_scheme(scheme, images, read_all_again=False):
     """
     Read a group of slots with one scheme: the whole reading, the check of the scheme,
     then the second pass of TwoPassLevelOcr on the slots that fail it.
@@ -394,6 +428,8 @@ def run_scheme(scheme, images):
     Args:
         scheme (str): One of SCHEMES.
         images (list[np.ndarray]): RGB crops of the slots of one screenshot.
+        read_all_again (bool): True to run the second pass on every slot, whatever the check says,
+            for the worst case of the timing. The records then come from the second pass on every slot.
 
     Returns:
         list[SchemeRecord]: One per slot.
@@ -418,6 +454,8 @@ def run_scheme(scheme, images):
             ok = read_template(image) == first_digits(first)
         passed.append(ok)
     if scheme != 'cross_check':
+        if read_all_again:
+            passed = [False] * len(images)
         failed = [index for index, ok in enumerate(passed) if not ok]
         if scheme == 'digit_count_crop':
             read_again = read_second_at_digits
