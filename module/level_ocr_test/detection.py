@@ -266,7 +266,8 @@ class SchemeRecord:
         Args:
             first (str): Model output of the whole reading, the first pass.
             passed (bool): True if the first pass passed the check of the scheme.
-            second (str | None): Model output of the second pass, '?' if no '.' is found,
+            second (str | None): Model output of the second pass, '?' if it finds nowhere to crop:
+                no '.' for locate_dot(), no digit for the schemes of CROP_SCHEMES.
                 None if the slot was not read again.
             value (int): Level the scheme gives the slot.
             fallback (bool): True if the scheme gave the slot its whole reading after all, the second pass failing.
@@ -494,9 +495,8 @@ def run_scheme(scheme, images, read_all_again=False):
     for image, first, ok, second in zip(images, firsts, passed, seconds):
         if ok:
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
-        elif scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first):
-            records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
-        elif scheme == 'digit_count_crop_text_fallback' and second[1] == 0 and count_digits(image) != 0:
+        elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
+                scheme == 'digit_count_crop_text_fallback' and second[1] == 0 and count_digits(image) != 0):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))

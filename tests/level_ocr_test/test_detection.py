@@ -119,10 +119,11 @@ def dock():
 
 
 def test_digit_count_crop_fallback_leaves_the_dark_104_at_0(dock):
-    # Its second pass finds a digit and its whole reading fails the check, so neither condition holds
+    # Its second pass finds a digit and its whole reading fails is_valid(), so neither condition holds
     record = run_scheme('digit_count_crop_fallback', [find_cell(dock, *DARK_104).image])[0]
 
-    assert (record.first, record.passed, record.second, record.value) == ('104', False, '', 0)
+    assert (record.first, record.passed, record.second, record.value, record.fallback) == (
+        '104', False, '', 0, False)
 
 
 def test_digit_count_crop_fallback_reads_the_sidebar_misreads_as_digit_count_crop(cells):
