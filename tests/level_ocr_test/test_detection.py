@@ -5,8 +5,8 @@ and the crops of the #23 and #24 runs in log/level_ocr_test/. Their correct leve
 """
 import pytest
 
-from module.level_ocr_test.dataset import find_cell, load_cells, load_dock
-from module.level_ocr_test.detection import count_digits, is_occupied, read_template, run_scheme
+from module.level_ocr_test.dataset import find_cell, load_cells, load_dock, load_held_out
+from module.level_ocr_test.detection import DETECTORS, count_digits, is_occupied, read_template, run_scheme
 from module.level_ocr_test.evaluate import digits_of
 
 # Lv.125 that the whole reading read as '-25' in #23
@@ -153,3 +153,92 @@ def test_digit_count_crop_text_fallback_leaves_the_empty_slot_read_as_1_at_0(cel
 
     assert (records[0].second, records[0].value) == ('125', 125)
     assert (records[1].first, records[1].second, records[1].value, records[1].fallback) == ('1', '?', 0, False)
+
+
+# Thresholds of #34, in DETECTORS, on the three kinds of slot the fixed thresholds get wrong or barely right:
+# the dark Lv.104 above; the empty slot read as '1' in #24, the same slot in 3 runs, 11 screenshots;
+# 14 empty slots of #29 whose background is 169 to 174 on darkest_channel(), brighter than every GLYPH_WHITE that
+# counts the data of #28 right, 153 to 172.
+EMPTY_READ_AS_1_RUNS = ('20261206_191139', '20261206_201053', '20261207_042652')
+
+
+@pytest.fixture(scope='module')
+def held_out():
+    held_out = load_held_out()
+    if not held_out:
+        pytest.skip('#29 sidebar runs are not in log/level_ocr_test/')
+    return held_out
+
+
+def dark_104_cards(dock):
+    return [cell for cell in dock if cell.group.startswith('20261207_153749 page 5 ') and cell.slot == 6]
+
+
+def empty_slots_read_as_1(cells, held_out):
+    return [cell for cell in cells + held_out if cell.group.split()[0] in EMPTY_READ_AS_1_RUNS
+            and ' 12-4 fleet 1 ' in cell.group and cell.slot == 2]
+
+
+def bright_empty_slots(held_out):
+    return [cell for cell in held_out if cell.expected == 0 and count_digits(cell.image) is None]
+
+
+@pytest.mark.parametrize('detector, digits', [
+    ('fixed', 1),
+    ('otsu', 3),
+    ('relative', 1),
+    ('otsu_clamped', 3),
+])
+def test_count_digits_on_the_dark_104_by_detector(dock, detector, digits):
+    cards = dark_104_cards(dock)
+
+    assert len(cards) == 5
+    assert [count_digits(card.image, DETECTORS[detector].glyph) for card in cards] == [digits] * 5
+
+
+@pytest.mark.parametrize('detector, digits', [
+    ('fixed', 0),
+    # Text but no '.': digit_count_crop_text_fallback would take the whole reading '1'
+    ('otsu', None),
+    ('relative', None),
+    ('otsu_clamped', 0),
+])
+def test_count_digits_on_the_empty_slot_read_as_1_by_detector(cells, held_out, detector, digits):
+    slots = empty_slots_read_as_1(cells, held_out)
+
+    assert len(slots) == 11
+    assert all(slot.expected == 0 for slot in slots)
+    assert [count_digits(slot.image, DETECTORS[detector].glyph) for slot in slots] == [digits] * 11
+
+
+@pytest.mark.parametrize('detector, occupied', [
+    ('fixed', False),
+    ('otsu', True),
+    ('relative', True),
+    ('otsu_clamped', True),
+])
+def test_no_detector_finds_the_dot_on_the_bright_empty_slots(held_out, detector, occupied):
+    slots = bright_empty_slots(held_out)
+
+    assert len(slots) == 14
+    assert [count_digits(slot.image, DETECTORS[detector].glyph) for slot in slots] == [None] * 14
+    assert [is_occupied(slot.image, DETECTORS[detector].occupied) for slot in slots] == [occupied] * 14
+
+
+def test_text_fallback_with_otsu_reads_the_empty_slot_read_as_1_as_lv_1(cells):
+    # count_digits() at Otsu's threshold is None, not 0, so the whole reading '1' is taken: a wrong level
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    record = run_scheme('digit_count_crop_text_fallback', [empty.image], detector=DETECTORS['otsu'])[0]
+
+    assert (record.first, record.second, record.value, record.fallback) == ('1', '?', 1, True)
+
+
+def test_text_fallback_with_clamped_otsu_reads_the_dark_104_as_lv_10(dock):
+    # At the clamped threshold the '1' and '0' are glyphs too, so the second pass is cropped left of the '1',
+    # and the model leaves out the '4' from that crop. Measured when written: a wrong level,
+    # where at GLYPH_WHITE the second pass reads '' and the scheme falls back to the whole reading, 104.
+    record = run_scheme('digit_count_crop_text_fallback', [find_cell(dock, *DARK_104).image],
+                        detector=DETECTORS['otsu_clamped'])[0]
+
+    assert (record.first, record.second, record.value, record.fallback) == ('104', '10', 10, False)

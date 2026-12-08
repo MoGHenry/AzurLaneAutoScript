@@ -18,6 +18,9 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
        A part right on every slot closes its hole by construction, not by the hole not showing up.
     7. What the check of each scheme did with the slots the whole reading got wrong.
     8. The winner: of the schemes within 2 times, the highest final accuracy, ties to the faster.
+    9. Thresholds of #34: each detector of DETECTORS swept on the data of #28 alone, its stable intervals,
+       the parts at its thresholds by data source, and the slots the fixed thresholds get wrong or barely right.
+       The schemes of DETECTOR_SCHEMES run with each detector in the sections above, named scheme@detector.
 """
 import argparse
 import time
@@ -25,8 +28,9 @@ from collections import OrderedDict
 
 from module.level_ocr_test.dataset import load_captures, load_cells, load_dock, load_held_out
 from module.level_ocr_test.detection import (
-    SCHEMES, SchemeRecord, build_templates, count_digits, get_reader, is_occupied, read_master, read_second,
-    read_template, read_whole, run_scheme, save_templates)
+    DETECTORS, FIXED, SCHEMES, SchemeRecord, build_templates, count_digits, get_reader, is_occupied, read_master,
+    read_second, read_template, read_whole, run_scheme, save_templates)
+from module.level_ocr_test.thresholds import stable_interval
 
 MAX_SLOWDOWN = 2
 
@@ -119,15 +123,92 @@ def tally(rows, by):
     return OrderedDict((label, count) for label, count in counts.items() if count is not None)
 
 
+PARTS = ('count_digits', 'is_occupied')
+
+
+def part_output(part, image, threshold):
+    """
+    Args:
+        part (str): One of PARTS.
+        image (np.ndarray): RGB crop of one slot.
+        threshold (Threshold): See thresholds.py.
+
+    Returns:
+        int | bool | None: What the part says of the slot.
+    """
+    if part == 'count_digits':
+        return count_digits(image, threshold)
+    elif part == 'is_occupied':
+        return is_occupied(image, threshold)
+    else:
+        raise ValueError('Unknown part: %s' % part)
+
+
+def part_truth(part, cell):
+    """
+    Returns:
+        int | bool: What the part should say of the slot: its digits, or True if a ship is in it.
+    """
+    if part == 'count_digits':
+        return digits_of(cell.expected)
+    elif part == 'is_occupied':
+        return cell.expected > 0
+    else:
+        raise ValueError('Unknown part: %s' % part)
+
+
+def sweep(cells, part, threshold):
+    """
+    Args:
+        cells (list[Cell]):
+        part (str): One of PARTS.
+        threshold (Threshold): Swept over its VALUES.
+
+    Returns:
+        list[tuple]: Each value and the slots the part is right on at it.
+    """
+    counts = []
+    for value in threshold.VALUES:
+        at = threshold.at(value)
+        right = 0
+        for cell in cells:
+            if part_output(part, cell.image, at) == part_truth(part, cell):
+                right += 1
+        counts.append((value, right))
+    return counts
+
+
 def percent(right, total):
     if total == 0:
         return '-'
     return '%d/%d (%.1f%%)' % (right, total, right / total * 100)
 
 
-# Readings in the report: two references with no check, then the schemes of detection.py
+# Schemes run with every detector of DETECTORS: pixel_empty, the one scheme on is_occupied(),
+# and digit_count_crop_text_fallback, the winner of #33, on count_digits().
+DETECTOR_SCHEMES = ('pixel_empty', 'digit_count_crop_text_fallback')
+# Readings in the report: two references with no check, the schemes of detection.py with the fixed thresholds,
+# then DETECTOR_SCHEMES with the other detectors, as scheme@detector
 REFERENCES = ('master', 'whole')
-NAMES = REFERENCES + SCHEMES
+VARIANTS = tuple('%s@%s' % (scheme, detector) for detector in DETECTORS if detector != FIXED.name
+                 for scheme in DETECTOR_SCHEMES)
+CHECKED = SCHEMES + VARIANTS
+NAMES = REFERENCES + CHECKED
+
+
+def scheme_of(name):
+    """
+    Args:
+        name (str): One of CHECKED.
+
+    Returns:
+        tuple[str, Detector]: The scheme and the detector it runs with.
+    """
+    if '@' in name:
+        scheme, detector = name.split('@')
+        return scheme, DETECTORS[detector]
+    else:
+        return name, FIXED
 
 
 def run_all(cells):
@@ -145,8 +226,9 @@ def run_all(cells):
             results['master'].append((cell, SchemeRecord(raw, True, None, value)))
         for cell, first in zip(group, read_whole(reader, images)):
             results['whole'].append((cell, SchemeRecord(first, True, None, reader.after_process(first))))
-        for scheme in SCHEMES:
-            results[scheme] += list(zip(group, run_scheme(scheme, images)))
+        for name in CHECKED:
+            scheme, detector = scheme_of(name)
+            results[name] += list(zip(group, run_scheme(scheme, images, detector=detector)))
     return results
 
 
@@ -173,7 +255,8 @@ def read_group(name, images, read_all_again=False):
     elif name == 'whole':
         read_whole(get_reader(), images)
     else:
-        run_scheme(name, images, read_all_again=read_all_again)
+        scheme, detector = scheme_of(name)
+        run_scheme(scheme, images, read_all_again=read_all_again, detector=detector)
 
 
 class Timing:
@@ -183,7 +266,7 @@ class Timing:
             groups (int): Screenshots timed.
             slots (int): Slots of each.
             mean (OrderedDict): Mean seconds per group, key one of NAMES.
-            worst (OrderedDict): Seconds per group with every slot through the second pass, key one of SCHEMES.
+            worst (OrderedDict): Seconds per group with every slot through the second pass, key one of CHECKED.
         """
         self.groups = groups
         self.slots = slots
@@ -199,10 +282,10 @@ def time_groups(groups, repeat):
 
     Returns:
         tuple[OrderedDict, OrderedDict]: Mean seconds per group, key one of NAMES,
-            and the worst case, every slot through the second pass, key one of SCHEMES.
+            and the worst case, every slot through the second pass, key one of CHECKED.
     """
     images = [[cell.image for cell in group] for group in groups]
-    runs = [(name, False) for name in NAMES] + [(name, True) for name in SCHEMES]
+    runs = [(name, False) for name in NAMES] + [(name, True) for name in CHECKED]
     # Warm up the model and the templates, the first calls are several times slower
     for name, read_all_again in runs:
         read_group(name, images[0], read_all_again)
@@ -297,7 +380,7 @@ def wrong_section(results):
         if wrong:
             lines.append('')
             lines.append('`%s`:' % name)
-            lines += summarize_wrong(wrong, checked=name in SCHEMES)
+            lines += summarize_wrong(wrong, checked=name in CHECKED)
     return lines
 
 
@@ -393,7 +476,7 @@ def checks_section(results):
     whole = {id(cell): record.value for cell, record in results['whole']}
     lines = ['## Checks on the slots the whole reading got wrong', '',
              '| scheme | whole wrong, caught | whole wrong, passed | whole right, failed |', '| --- | --- | --- | --- |']
-    for name in SCHEMES:
+    for name in CHECKED:
         caught = missed = false_alarm = 0
         for cell, record in results[name]:
             whole_right = whole[id(cell)] == cell.expected
@@ -414,7 +497,7 @@ def winner_section(results, timings):
         timings (OrderedDict): See timing_section().
     """
     within = []
-    for name in SCHEMES:
+    for name in CHECKED:
         slow = False
         for timing in timings.values():
             if timing.mean[name] / timing.mean['whole'] > MAX_SLOWDOWN:
@@ -435,6 +518,114 @@ def winner_section(results, timings):
             'ties to the faster: `%s`.' % (MAX_SLOWDOWN, ', '.join('`%s`' % name for name in within), winner)]
 
 
+# Slots the fixed thresholds get wrong or barely right, listed by thresholds_section():
+# the dark Lv.104 card of the #29 dock, page 5 slot 6 on its 5 screenshots: at GLYPH_WHITE only its '4' is a glyph;
+# the empty slot of 12-4 fleet 1 slot 2 that the whole reading reads as '1', 11 screenshots over 3 runs:
+#     count_digits() 0 at GLYPH_WHITE keeps digit_count_crop_text_fallback from taking the '1', None would not;
+# the empty slots of #29 that count_digits() gives None at GLYPH_WHITE, 14 of them: text but no '.'.
+DARK_104 = ('20261207_153749 page 5 #', 6)
+EMPTY_READ_AS_1 = (('20261206_191139', '20261206_201053', '20261207_042652'), '12-4 fleet 1 #', 2)
+
+
+def named_slots(cells):
+    """
+    Returns:
+        OrderedDict: Key a description, value the cells of DARK_104, EMPTY_READ_AS_1 and
+            the empty #29 slots count_digits() gives None at GLYPH_WHITE, each empty if not in cells.
+    """
+    named = OrderedDict()
+    prefix, slot = DARK_104
+    named['dark Lv.104 card, #29 dock page 5 slot 6'] = [
+        cell for cell in cells if cell.group.startswith(prefix) and cell.slot == slot]
+    runs, stage, slot = EMPTY_READ_AS_1
+    named['empty slot read as \'1\', 12-4 fleet 1 slot 2'] = []
+    for cell in cells:
+        # Run slots only: a group of the 25 screenshots is a file name, with no space
+        run, _, screenshot = cell.group.partition(' ')
+        if run in runs and screenshot.startswith(stage) and cell.slot == slot:
+            named['empty slot read as \'1\', 12-4 fleet 1 slot 2'].append(cell)
+    named['empty #29 slots with text but no \'.\' at 165'] = [
+        cell for cell in cells if cell.source == '#29' and cell.expected == 0 and count_digits(cell.image) is None]
+    return named
+
+
+def tally_outputs(cells, part, threshold):
+    """
+    Returns:
+        str: Each output of the part over the cells and how many gave it, like '0 x11' or '1 x2, 3 x3'.
+    """
+    outputs = OrderedDict()
+    for cell in cells:
+        output = part_output(part, cell.image, threshold)
+        outputs[output] = outputs.get(output, 0) + 1
+    return ', '.join('%s x%d' % (output, count) for output, count in outputs.items())
+
+
+def thresholds_section(tuning, cells):
+    """
+    Args:
+        tuning (list[Cell]): The data of #28, load_cells(), the only slots the thresholds are tuned on.
+        cells (list[Cell]): Every slot of the run.
+    """
+    lines = ['## Thresholds, #34', '',
+             'Each threshold swept on the %d slots of #28 alone, never the #29 sidebar or dock. '
+             'Stable interval: the widest run of values that gets the most of them right; '
+             'the value used is its middle, but for fixed, kept at 165 and 160. '
+             'A part is right on a slot when `count_digits()` gives the digits of the correct level, '
+             '0 on an empty slot, and when `is_occupied()` tells a ship from an empty slot.' % len(tuning), '',
+             '| part | detector | value used | stable interval | runs at that count | tuning right at the value |',
+             '| --- | --- | --- | --- | --- | --- |']
+    for part in PARTS:
+        for detector in DETECTORS.values():
+            threshold = detector.glyph if part == 'count_digits' else detector.occupied
+            counts = sweep(tuning, part, threshold)
+            interval = stable_interval(counts)
+            edge = ''
+            if interval.low == threshold.VALUES[0] or interval.high == threshold.VALUES[-1]:
+                edge = ', at the edge of the sweep %s to %s' % (threshold.VALUES[0], threshold.VALUES[-1])
+            right = dict(counts)[threshold.value]
+            lines.append('| %s | %s | %s | %s to %s, %d right%s | %d | %s |' % (
+                part, detector.name, threshold, interval.low, interval.high, interval.right, edge, interval.runs,
+                percent(right, len(tuning))))
+
+    sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
+    lines += ['', '### Parts at each detector, slot by slot, by data source', '',
+              '| part | detector | ' + ' | '.join(sources) + ' | empty slots |',
+              '| --- | --- |' + ' --- |' * (len(sources) + 1)]
+    for part in PARTS:
+        for detector in DETECTORS.values():
+            threshold = detector.glyph if part == 'count_digits' else detector.occupied
+            right = OrderedDict((source, [0, 0]) for source in sources + ['empty'])
+            for cell in cells:
+                ok = part_output(part, cell.image, threshold) == part_truth(part, cell)
+                keys = [cell.source]
+                if cell.expected == 0:
+                    keys.append('empty')
+                for key in keys:
+                    right[key][0] += ok
+                    right[key][1] += 1
+            lines.append('| %s | %s | %s |' % (
+                part, detector.name, ' | '.join(percent(ok, total) for ok, total in right.values())))
+
+    lines += ['', '### Slots the fixed thresholds get wrong or barely right', '',
+              '`count_digits()` gives the digits, None for text with no `.`; `is_occupied()` True for a ship.', '',
+              '| slots | correct | part | ' + ' | '.join(DETECTORS) + ' |',
+              '| --- | --- | --- |' + ' --- |' * len(DETECTORS)]
+    for name, named in named_slots(cells).items():
+        if not named:
+            lines.append('| %s | not in the data |%s' % (name, ' |' * (len(DETECTORS) + 1)))
+            continue
+        correct = ', '.join('Lv.%d' % level if level else 'empty'
+                            for level in sorted(set(cell.expected for cell in named)))
+        for part in PARTS:
+            row = []
+            for detector in DETECTORS.values():
+                threshold = detector.glyph if part == 'count_digits' else detector.occupied
+                row.append(tally_outputs(named, part, threshold))
+            lines.append('| %s, %d | %s | %s | %s |' % (name, len(named), correct, part, ' | '.join(row)))
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument('--repeat', type=int, default=20, help='Times to read every screenshot for the timing')
@@ -450,6 +641,7 @@ def main():
     if args.build_templates:
         save_templates(build_templates(load_captures()))
     cells = load_cells()
+    tuning = list(cells)
     if args.held_out:
         cells += load_held_out()
     if args.dock:
@@ -475,7 +667,8 @@ def main():
         count, len(cells), sum(cell.expected == 0 for cell in cells)), '']
     for section in (accuracy_section(results, sources), outcomes_section(results, kinds),
                     digits_section(results, kinds), timing_section(timings), wrong_section(results),
-                    parts_section(cells), checks_section(results), winner_section(results, timings)):
+                    parts_section(cells), checks_section(results), winner_section(results, timings),
+                    thresholds_section(tuning, cells)):
         lines += section + ['']
     text = '\n'.join(lines)
     # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.

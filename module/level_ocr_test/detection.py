@@ -22,6 +22,7 @@ import numpy as np
 
 from module.base.utils import rgb2luma
 from module.level_ocr_test.readings import MasterLevelOcr, TwoPassLevelOcr, is_level, revise
+from module.level_ocr_test.thresholds import ClampedOtsuThreshold, FixedThreshold, OtsuThreshold, RelativeThreshold
 from module.logger import logger
 
 # Luma of a text pixel. Every value from 90, the lowest tried, to 188 tells every slot of the data right;
@@ -30,6 +31,7 @@ OCCUPIED_LUMA = 160
 # Text pixels an occupied slot has in its last 8 columns, where the last digit always is
 # since the text is right aligned. At OCCUPIED_LUMA, 29 or more on every occupied slot of the data, 0 on the empty one.
 OCCUPIED_PIXELS = 8
+OCCUPIED = FixedThreshold(OCCUPIED_LUMA)
 
 
 def darkest_channel(image):
@@ -48,37 +50,42 @@ def darkest_channel(image):
     return np.min(image, axis=2)
 
 
-def is_occupied(image):
+def is_occupied(image, threshold=OCCUPIED):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
+        threshold (Threshold): Of text pixels on the luma of the whole slot, see thresholds.py.
 
     Returns:
         bool: True if a ship is in the slot.
     """
-    text = rgb2luma(image)[:, -8:] > OCCUPIED_LUMA
+    luma = rgb2luma(image)
+    text = luma[:, -8:] > threshold.of(luma)
     return int(np.count_nonzero(text)) >= OCCUPIED_PIXELS
 
 
 # Threshold of text pixels on darkest_channel() to split glyphs. Every value from 153 to 172 counts every slot
 # of the data right; 150 joins two digits of a Lv.125 and a Lv.120, 173 and above split the '4' of Lv.124 in two.
 GLYPH_WHITE = 165
+GLYPH = FixedThreshold(GLYPH_WHITE)
 # The '.' of 'LV.': a run of columns whose text pixels stay in a few bottom rows.
 # Rows are counted with the top and bottom rows of the slot cut off, which the frame line makes white.
 DOT_MAX_HEIGHT = 5
 DOT_MIN_TOP = 10
 
 
-def text_mask(image, threshold=GLYPH_WHITE):
+def text_mask(image, threshold=GLYPH):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
-        threshold (int): Smallest channel a text pixel has above.
+        threshold (Threshold): Of text pixels on darkest_channel() without the top and bottom rows,
+            see thresholds.py.
 
     Returns:
         np.ndarray: bool, True on text pixels, without the top and bottom rows of the slot.
     """
-    return darkest_channel(image)[1:-1] > threshold
+    dark = darkest_channel(image)[1:-1]
+    return dark > threshold.of(dark)
 
 
 def column_runs(mask):
@@ -106,16 +113,17 @@ def column_runs(mask):
     return runs
 
 
-def digit_runs(image):
+def digit_runs(image, threshold=GLYPH):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
+        threshold (Threshold): See text_mask().
 
     Returns:
         list[tuple[int, int, int, int]] | None: Runs right of the '.', one per digit, from left to right.
             [] if the slot has no text at all, None if it has text but no '.'.
     """
-    runs = column_runs(text_mask(image))
+    runs = column_runs(text_mask(image, threshold))
     if not runs:
         return []
     digits = []
@@ -127,15 +135,16 @@ def digit_runs(image):
     return None
 
 
-def count_digits(image):
+def count_digits(image, threshold=GLYPH):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
+        threshold (Threshold): See text_mask().
 
     Returns:
         int | None: Digits of the level, 0 for a slot without text, None if text but no '.' is found.
     """
-    runs = digit_runs(image)
+    runs = digit_runs(image, threshold)
     if runs is None:
         return None
     return len(runs)
@@ -254,6 +263,36 @@ def read_template(image):
     return ''.join(match_glyph(glyph_canvas(image, run), templates) for run in runs)
 
 
+class Detector:
+    def __init__(self, name, glyph, occupied):
+        """
+        Args:
+            name (str): Name in the report.
+            glyph (Threshold): Of count_digits() and digit_runs().
+            occupied (Threshold): Of is_occupied().
+        """
+        self.name = name
+        self.glyph = glyph
+        self.occupied = occupied
+
+    def __repr__(self):
+        return 'Detector(%s, glyph %s, occupied %s)' % (self.name, self.glyph, self.occupied)
+
+
+# Thresholds of #34, each value the middle of the widest interval that gets the most slots of the data of #28 right,
+# load_cells() of dataset.py, never the #29 sidebar or dock; evaluate.py reports the intervals.
+# count_digits(): otsu 9 to 28, 396 of 402; relative 0.61 to 0.67, 396; otsu_clamped 142 to 165, 402.
+# is_occupied(): otsu -80, the lowest swept, to 22, 396; relative 0.63 to 0.74, 402; otsu_clamped 85 to 160, 402.
+# fixed stays at 165 and 160, the thresholds before #34, though the middles of its intervals are 162 and 136.
+DETECTORS = OrderedDict((detector.name, detector) for detector in (
+    Detector('fixed', GLYPH, OCCUPIED),
+    Detector('otsu', OtsuThreshold(18), OtsuThreshold(-29)),
+    Detector('relative', RelativeThreshold(0.64), RelativeThreshold(0.68)),
+    Detector('otsu_clamped', ClampedOtsuThreshold(153, GLYPH_WHITE), ClampedOtsuThreshold(122, OCCUPIED_LUMA)),
+))
+FIXED = DETECTORS['fixed']
+
+
 SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop',
            'digit_count_crop_fallback', 'digit_count_crop_text_fallback')
 # Schemes with the check of digit_count and the second pass of digit_count_crop
@@ -352,7 +391,7 @@ def read_second(reader, images):
     return results
 
 
-def read_second_at_digits(reader, images):
+def read_second_at_digits(reader, images, threshold=GLYPH):
     """
     Second pass of digit_count_crop: the grey image of LevelOcr cropped 1 px left of the first digit
     digit_runs() finds, instead of right of the '.' locate_dot() finds, read with digits only.
@@ -364,6 +403,7 @@ def read_second_at_digits(reader, images):
     Args:
         reader (TwoPassLevelOcr): Output of get_reader().
         images (list[np.ndarray]): RGB crops of the slots to read again.
+        threshold (Threshold): Of digit_runs().
 
     Returns:
         list[tuple[str, int]]: Model output, '?' if no digit is found, and level, 0 if invalid.
@@ -371,7 +411,7 @@ def read_second_at_digits(reader, images):
     results = [('?', 0)] * len(images)
     crops = {}
     for index, image in enumerate(images):
-        runs = digit_runs(image)
+        runs = digit_runs(image, threshold)
         if runs:
             left = max(runs[0][0] - 1, 0)
             crops[index] = reader.pad(reader.to_grey(image)[:, left:])
@@ -428,7 +468,7 @@ def read_master(images):
     return results
 
 
-def run_scheme(scheme, images, read_all_again=False):
+def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
     """
     Read a group of slots with one scheme: the whole reading, the check of the scheme,
     then the second pass of TwoPassLevelOcr on the slots that fail it.
@@ -449,7 +489,9 @@ def run_scheme(scheme, images, read_all_again=False):
                       and count_digits() finds text in, the whole reading after all, as after_process gives it.
                       For the dark Lv.104 of the #29 dock, read as '104' with no '-': at GLYPH_WHITE only
                       its '4' is a glyph, and from it the second pass reads ''.
-                      The text check keeps out the empty slots read as '1'.
+                      The text check keeps out the empty slots read as '1', at GLYPH_WHITE.
+    The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
+    read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
     Args:
         scheme (str): One of SCHEMES.
@@ -457,6 +499,7 @@ def run_scheme(scheme, images, read_all_again=False):
         read_all_again (bool): True to run the second pass on every slot, whatever the check says,
             for the worst case of the timing. The records then come from the second pass on every slot,
             but for cross_check, which runs the second pass on every slot anyway and ignores it.
+        detector (Detector): One of DETECTORS.
 
     Returns:
         list[SchemeRecord]: One per slot.
@@ -470,11 +513,11 @@ def run_scheme(scheme, images, read_all_again=False):
         ok = reader.is_valid(first)
         if ok and scheme == 'pixel_empty':
             if first == '':
-                ok = not is_occupied(image)
+                ok = not is_occupied(image, detector.occupied)
             else:
-                ok = is_occupied(image)
+                ok = is_occupied(image, detector.occupied)
         elif ok and scheme in ('digit_count',) + CROP_SCHEMES:
-            ok = count_digits(image) == len(first_digits(first))
+            ok = count_digits(image, detector.glyph) == len(first_digits(first))
         elif ok and scheme == 'cross_check':
             ok = reader.after_process(first) == seconds[index][1]
         elif ok and scheme == 'template':
@@ -484,19 +527,21 @@ def run_scheme(scheme, images, read_all_again=False):
         if read_all_again:
             passed = [False] * len(images)
         failed = [index for index, ok in enumerate(passed) if not ok]
+        failed_images = [images[index] for index in failed]
         if scheme in CROP_SCHEMES:
-            read_again = read_second_at_digits
+            results = read_second_at_digits(reader, failed_images, detector.glyph)
         else:
-            read_again = read_second
+            results = read_second(reader, failed_images)
         seconds = [None] * len(images)
-        for index, result in zip(failed, read_again(reader, [images[index] for index in failed])):
+        for index, result in zip(failed, results):
             seconds[index] = result
     records = []
     for image, first, ok, second in zip(images, firsts, passed, seconds):
         if ok:
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
         elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
-                scheme == 'digit_count_crop_text_fallback' and second[1] == 0 and count_digits(image) != 0):
+                scheme == 'digit_count_crop_text_fallback' and second[1] == 0
+                and count_digits(image, detector.glyph) != 0):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
