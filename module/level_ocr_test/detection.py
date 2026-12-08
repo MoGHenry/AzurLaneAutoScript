@@ -22,6 +22,7 @@ import numpy as np
 
 from module.base.utils import rgb2luma
 from module.level_ocr_test.readings import MasterLevelOcr, TwoPassLevelOcr, is_level, revise
+from module.logger import logger
 
 # Luma of a text pixel. Every value from 90, the lowest tried, to 188 tells every slot of the data right;
 # from 189 some ships are taken as empty.
@@ -380,6 +381,16 @@ def read_second_at_digits(reader, images):
 _master_reader = []
 
 
+def get_master_reader():
+    """
+    Returns:
+        MasterLevelOcr: JP, as get_reader().
+    """
+    if not _master_reader:
+        _master_reader.append(MasterLevelOcr('jp'))
+    return _master_reader[0]
+
+
 def read_master(images):
     """
     LevelOcr of upstream master over a group of slots: pre_process on each, then one model call, as Ocr.ocr does.
@@ -388,20 +399,21 @@ def read_master(images):
         images (list[np.ndarray]): RGB crops of the slots of one screenshot.
 
     Returns:
-        list[tuple[str, int]]: Model output and level of each slot. A slot whose pre_process raises,
-            like a 62 px JP dock card cropped to an empty image, gets 'error: ' and the message, and 0,
-            where master would raise on the whole group.
+        list[tuple[str, int]]: Model output and level of each slot. A slot whose pre_process raises
+            gets 'error: ' and the message, and 0, where master would raise on the whole group:
+            the error is a result to count, as in read_or_error(). Master raised so on a 62 px JP dock card
+            cropped to an empty image, on the misaligned page 2 of 20261207_150552, a run not in dataset.py;
+            on none of the labelled cards.
     """
-    if not _master_reader:
-        _master_reader.append(MasterLevelOcr('jp'))
-    reader = _master_reader[0]
+    reader = get_master_reader()
     results = [('', 0)] * len(images)
     greys = OrderedDict()
     for index, image in enumerate(images):
         try:
             greys[index] = reader.pre_process(image)
         except cv2.error as e:
-            results[index] = ('error: %s' % str(e).strip().splitlines()[-1], 0)
+            logger.warning('MasterLevelOcr raised: %s' % e)
+            results[index] = ('error: %s' % str(e).strip().replace('\n', ' '), 0)
     if greys:
         raws = reader.cnocr.atomic_ocr_for_single_lines(list(greys.values()), reader.alphabet)
         for index, raw in zip(greys, raws):
@@ -429,7 +441,8 @@ def run_scheme(scheme, images, read_all_again=False):
         scheme (str): One of SCHEMES.
         images (list[np.ndarray]): RGB crops of the slots of one screenshot.
         read_all_again (bool): True to run the second pass on every slot, whatever the check says,
-            for the worst case of the timing. The records then come from the second pass on every slot.
+            for the worst case of the timing. The records then come from the second pass on every slot,
+            but for cross_check, which runs the second pass on every slot anyway and ignores it.
 
     Returns:
         list[SchemeRecord]: One per slot.

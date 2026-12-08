@@ -3,7 +3,7 @@ Evaluate the detection candidates of #28 on the labelled JP sidebar slots and do
 
     python -m module.level_ocr_test.evaluate [--repeat N] [--build-templates] [--held-out] [--dock] [--output FILE]
 
-Prints a Markdown report, with LevelOcr of upstream master and the whole reading alone as baselines:
+Prints a Markdown report, with LevelOcr of upstream master and the whole reading alone as references:
     1. Final accuracy of each reading, whole reading + check + second pass where needed, by data source.
     2. Wrong levels and zeros of each reading, sidebar and dock apart: a wrong level is a real risk,
        Alas checks it for an upgrade; 0 makes Alas skip the check, a safe failure.
@@ -125,16 +125,16 @@ def percent(right, total):
     return '%d/%d (%.1f%%)' % (right, total, right / total * 100)
 
 
-# Readings in the report: the two baselines, then the schemes of detection.py
-BASELINES = ('master', 'whole')
-NAMES = BASELINES + SCHEMES
+# Readings in the report: two references with no check, then the schemes of detection.py
+REFERENCES = ('master', 'whole')
+NAMES = REFERENCES + SCHEMES
 
 
 def run_all(cells):
     """
     Returns:
         OrderedDict: Key one of NAMES, value a list of (cell, SchemeRecord), in the order of cells.
-            'master' and 'whole' read once with no check, as passed records:
+            The REFERENCES read once with no check, as passed records:
             'master' is LevelOcr of upstream master, 'whole' the first pass alone, as after_process gives it.
     """
     reader = get_reader()
@@ -166,7 +166,7 @@ def read_group(name, images, read_all_again=False):
     Args:
         name (str): One of NAMES.
         images (list[np.ndarray]): RGB crops of the slots of one screenshot.
-        read_all_again (bool): See run_scheme(). The baselines have no second pass and ignore it.
+        read_all_again (bool): See run_scheme(). The REFERENCES have no second pass and ignore it.
     """
     if name == 'master':
         read_master(images)
@@ -174,6 +174,21 @@ def read_group(name, images, read_all_again=False):
         read_whole(get_reader(), images)
     else:
         run_scheme(name, images, read_all_again=read_all_again)
+
+
+class Timing:
+    def __init__(self, groups, slots, mean, worst):
+        """
+        Args:
+            groups (int): Screenshots timed.
+            slots (int): Slots of each.
+            mean (OrderedDict): Mean seconds per group, key one of NAMES.
+            worst (OrderedDict): Seconds per group with every slot through the second pass, key one of SCHEMES.
+        """
+        self.groups = groups
+        self.slots = slots
+        self.mean = mean
+        self.worst = worst
 
 
 def time_groups(groups, repeat):
@@ -233,6 +248,12 @@ def outcomes_section(results, kinds):
              'Alas takes it for the level and checks it for an upgrade. '
              'A zero is 0 on an occupied slot: Alas takes the slot as empty and skips the check, a safe failure.',
              '']
+    errors = [cell for cell, record in results['master'] if record.first.startswith('error: ')]
+    if errors:
+        lines += ['`master` raised on %d slots, counted as zeros here; upstream master raises on the whole group, '
+                  'e.g. %s slot %s.' % (len(errors), errors[0].group, errors[0].slot), '']
+    else:
+        lines += ['`master` raised on no slot.', '']
     head = []
     for kind in kinds + ['all']:
         head += ['%s wrong level' % kind, '%s zero' % kind]
@@ -253,7 +274,11 @@ def digits_section(results, kinds):
     for kind in kinds:
         rows = [row for row in values_of(results['whole']) if row[0].kind == kind]
         labels = list(tally(rows, 'digits'))
-        lines += ['%s:' % kind.capitalize(), '',
+        missing = [label for label in DIGIT_LABELS if label not in labels]
+        lines += ['%s:' % kind.capitalize(), '']
+        if missing:
+            lines += ['No slot in the data is %s.' % ', '.join(missing), '']
+        lines += [
                   '| reading | ' + ' | '.join(labels) + ' |', '| --- |' + ' --- |' * len(labels)]
         for name, records in results.items():
             counts = tally([row for row in values_of(records) if row[0].kind == kind], 'digits')
@@ -272,16 +297,17 @@ def wrong_section(results):
         if wrong:
             lines.append('')
             lines.append('`%s`:' % name)
-            lines += summarize_wrong(wrong)
+            lines += summarize_wrong(wrong, checked=name in SCHEMES)
     return lines
 
 
-def summarize_wrong(wrong):
+def summarize_wrong(wrong, checked=True):
     """
     Group identical misreads of the same slot over several screenshots.
 
     Args:
         wrong (list[tuple[Cell, SchemeRecord]]):
+        checked (bool): False for the REFERENCES, which read once with no check.
 
     Returns:
         list[str]: A Markdown line for each kind, with an example slot.
@@ -292,7 +318,9 @@ def summarize_wrong(wrong):
         kinds.setdefault(key, []).append(cell)
     lines = []
     for (source, expected, first, passed, second, value), cells in kinds.items():
-        if passed:
+        if not checked:
+            how = 'read %r' % first
+        elif passed:
             how = 'first %r passed' % first
         else:
             how = 'first %r failed, second %r' % (first, second)
@@ -304,14 +332,16 @@ def summarize_wrong(wrong):
 def timing_section(timings):
     """
     Args:
-        timings (OrderedDict): Key a kind, value (screenshots, slots of each, mean, worst), see time_groups().
+        timings (OrderedDict): Key a kind, value its Timing.
     """
     lines = ['## Time per group', '',
              'Each screenshot read by every reading in turn. Worst: every slot through the second pass. '
              'A scheme over %d times the whole reading in mean, on either kind, is out.' % MAX_SLOWDOWN]
-    for kind, (groups, slots, mean, worst) in timings.items():
+    for kind, timing in timings.items():
+        mean = timing.mean
+        worst = timing.worst
         whole = mean['whole']
-        lines += ['', '%s, %d screenshots of %d slots:' % (kind.capitalize(), groups, slots), '',
+        lines += ['', '%s, %d screenshots of %d slots:' % (kind.capitalize(), timing.groups, timing.slots), '',
                   '| reading | mean ms | against whole | worst ms | against whole |',
                   '| --- | --- | --- | --- | --- |']
         for name, cost in mean.items():
@@ -383,8 +413,8 @@ def winner_section(results, timings):
     within = []
     for name in SCHEMES:
         slow = False
-        for _, _, mean, _ in timings.values():
-            if mean[name] / mean['whole'] > MAX_SLOWDOWN:
+        for timing in timings.values():
+            if timing.mean[name] / timing.mean['whole'] > MAX_SLOWDOWN:
                 slow = True
         if not slow:
             within.append(name)
@@ -393,7 +423,7 @@ def winner_section(results, timings):
 
     def score(name):
         right = sum(cell.expected == record.value for cell, record in results[name])
-        cost = sum(mean[name] for _, _, mean, _ in timings.values())
+        cost = sum(timing.mean[name] for timing in timings.values())
         return -right, cost
 
     winner = sorted(within, key=score)[0]
@@ -436,7 +466,7 @@ def main():
     for kind, groups in timed.items():
         if groups:
             mean, worst = time_groups(groups, args.repeat)
-            timings[kind] = (len(groups), len(groups[0]), mean, worst)
+            timings[kind] = Timing(len(groups), len(groups[0]), mean, worst)
     count = ', '.join('%s %d' % (source, sum(cell.source == source for cell in cells)) for source in sources)
     lines = ['# Detection candidates, #28 and #32', '', 'Slots: %s, %d in all, %d of them empty.' % (
         count, len(cells), sum(cell.expected == 0 for cell in cells)), '']
