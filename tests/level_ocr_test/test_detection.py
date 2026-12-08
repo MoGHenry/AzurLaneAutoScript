@@ -289,3 +289,40 @@ def test_text_fallback_still_reads_the_dark_104_at_61_px(dock):
     record = run_scheme('digit_count_crop_text_fallback', [card.image])[0]
 
     assert (record.first, record.second, record.value, record.fallback) == ('104', '', 104, True)
+
+
+# No-dash variant of #38: the whole reading passes with no '-' when after_process gives a level
+# with as many digits as count_digits() counts. Lv.120 on page 2 slot 0 of the #29 dock is read as '120'.
+NO_DASH_120 = ('20261207_153749 61px page 2 #1', 0)
+
+
+def test_no_dash_passes_a_dock_card_read_with_no_dash_in_one_pass(dock):
+    card = find_cell(narrow_dock(dock), *NO_DASH_120)
+
+    record = run_scheme('digit_count_crop_text_fallback_no_dash', [card.image])[0]
+
+    assert (record.first, record.passed, record.second, record.value) == ('120', True, None, 120)
+
+
+def test_no_dash_still_catches_the_dropped_digit_and_the_empty_slot_read_as_1(cells):
+    # '-25' has 2 digits where count_digits() counts 3; '1' has 1 where it counts 0.
+    # The check of digit_count stops both, as before the '-' was dropped from it.
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    records = run_scheme('digit_count_crop_text_fallback_no_dash', [dropped.image, empty.image])
+
+    assert (records[0].first, records[0].passed, records[0].second, records[0].value) == ('-25', False, '125', 125)
+    assert (records[1].first, records[1].passed, records[1].second, records[1].value, records[1].fallback) == (
+        '1', False, '?', 0, False)
+
+
+@pytest.mark.parametrize('group', ['20261207_153749 page 5 #1', '20261207_153749 61px page 5 #1'])
+def test_no_dash_reads_the_dark_104_as_digit_count_crop_text_fallback(dock, group):
+    # '104' has 3 digits where count_digits() counts 1, so it still fails the check and falls back after the second pass
+    card = find_cell(dock + narrow_dock(dock), group, 6)
+
+    record = run_scheme('digit_count_crop_text_fallback_no_dash', [card.image])[0]
+
+    assert (record.first, record.passed, record.second, record.value, record.fallback) == (
+        '104', False, '', 104, True)

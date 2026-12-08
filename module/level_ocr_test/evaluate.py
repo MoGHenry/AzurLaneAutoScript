@@ -24,6 +24,9 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
    10. The dock crop of #35: with --dock, the cards are read both as the run cropped them, 62 px,
        and cut to DOCK_LEVEL_WIDTH of dataset.py, as a source and kind of their own, '#29 dock 61px'.
        The frame corner cards and the dark Lv.104 at each width, the whole reading and the second pass apart.
+   11. The no-dash check of #38 against digit_count_crop_text_fallback: the slots each passes in one pass by kind,
+       the dropped digits, the empty slots read as text and the dark Lv.104 slot by slot,
+       and every slot the two give different levels.
 """
 import argparse
 import re
@@ -32,8 +35,8 @@ from collections import OrderedDict
 
 from module.level_ocr_test.dataset import load_captures, load_cells, load_dock, load_held_out, narrow_dock
 from module.level_ocr_test.detection import (
-    DETECTORS, FIXED, SCHEMES, SchemeRecord, build_templates, count_digits, get_reader, is_occupied, read_master,
-    read_second, read_template, read_whole, run_scheme, save_templates)
+    DETECTORS, FIXED, SCHEMES, SchemeRecord, build_templates, count_digits, first_digits, get_reader, is_occupied,
+    read_master, read_second, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.thresholds import stable_interval
 
 MAX_SLOWDOWN = 2
@@ -663,6 +666,72 @@ def crop_section(cells):
     return lines
 
 
+TEXT_FALLBACK = 'digit_count_crop_text_fallback'
+NO_DASH = 'digit_count_crop_text_fallback_no_dash'
+
+
+def no_dash_section(results):
+    """
+    The no-dash check of #38 against digit_count_crop_text_fallback: the slots each passes in one pass,
+    the slots the check of digit_count has to stop, and every slot the two give different levels.
+    """
+    records = OrderedDict((name, results[name]) for name in (TEXT_FALLBACK, NO_DASH))
+    lines = ['## No-dash check, #38', '',
+             '`%s` passes the whole reading with no `-` when `after_process` gives 1 to 125 '
+             'with as many digits as `count_digits()` counts; the rest as `%s`.' % (NO_DASH, TEXT_FALLBACK), '',
+             '| reading | kind | passed in one pass | of them wrong |', '| --- | --- | --- | --- |']
+    kinds = list(OrderedDict.fromkeys(cell.kind for cell, _ in results['whole']))
+    for name, rows in records.items():
+        for kind in kinds:
+            passed = [(cell, record) for cell, record in rows if cell.kind == kind and record.passed]
+            total = sum(cell.kind == kind for cell, _ in rows)
+            wrong = sum(cell.expected != record.value for cell, record in passed)
+            lines.append('| %s | %s | %s | %d |' % (name, kind, percent(len(passed), total), wrong))
+
+    whole = [(cell, record.first) for cell, record in results['whole']]
+    named = OrderedDict()
+    named['dropped digit: the whole reading has fewer digits than the level'] = [
+        cell for cell, first in whole if 0 < len(first_digits(first)) < digits_of(cell.expected)]
+    named['empty slots the whole reading reads as text'] = [
+        cell for cell, first in whole if cell.expected == 0 and first != '']
+    named[DARK_104_CARDS + ', every width'] = dock_cards(
+        [cell for cell, _ in whole if cell.kind.startswith('dock')], (DARK_104_CARD,))
+    lines += ['', 'Slot by slot. Passed: `o` in one pass, `x` read again; '
+              'second: `?` where it finds no digit, `-` where not read again.', '',
+              '| slots | reading | whole reading | passed | second pass | level |',
+              '| --- | --- | --- | --- | --- | --- |']
+    for label, cells in named.items():
+        if not cells:
+            lines.append('| %s | not in the data | | | | |' % label)
+            continue
+        ids = set(id(cell) for cell in cells)
+        correct = ', '.join('Lv.%d' % level if level else 'empty'
+                            for level in sorted(set(cell.expected for cell in cells)))
+        for name, rows in records.items():
+            chosen = [record for cell, record in rows if id(cell) in ids]
+            columns = [
+                [repr(record.first) for record in chosen],
+                ['o' if record.passed else 'x' for record in chosen],
+                ['-' if record.second is None else repr(record.second) for record in chosen],
+                [str(record.value) for record in chosen],
+            ]
+            lines.append('| %s, %d, %s | %s | %s |' % (
+                label, len(cells), correct, name, ' | '.join(count_outputs(outputs) for outputs in columns)))
+
+    differ = [(cell, old, new) for (cell, old), (_, new) in zip(records[TEXT_FALLBACK], records[NO_DASH])
+              if old.value != new.value]
+    lines += ['', 'Slots the two give different levels: %d.' % len(differ)]
+    kinds_of = OrderedDict()
+    for cell, old, new in differ:
+        key = (cell.source, cell.expected, old.value, new.first, new.passed, new.second, new.value)
+        kinds_of.setdefault(key, []).append(cell)
+    for (source, expected, old, first, passed, second, new), cells in kinds_of.items():
+        lines.append('- %s, Lv.%s, %d slots: %s %s, %s %s (first %r, passed %s, second %r), e.g. %s slot %s' % (
+            source, expected, len(cells), TEXT_FALLBACK, old, NO_DASH, new, first, passed, second,
+            cells[0].group, cells[0].slot))
+    return lines
+
+
 def tally_outputs(cells, part, threshold):
     """
     Returns:
@@ -788,7 +857,7 @@ def main():
     for section in (accuracy_section(results, sources), outcomes_section(results, kinds),
                     digits_section(results, kinds), timing_section(timings), wrong_section(results),
                     parts_section(cells), checks_section(results), winner_section(results, timings),
-                    thresholds_section(tuning, cells), crop_section(cells)):
+                    thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results)):
         lines += section + ['']
     text = '\n'.join(lines)
     # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.

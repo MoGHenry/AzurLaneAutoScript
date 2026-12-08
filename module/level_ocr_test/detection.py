@@ -294,9 +294,12 @@ FIXED = DETECTORS['fixed']
 
 
 SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop',
-           'digit_count_crop_fallback', 'digit_count_crop_text_fallback')
+           'digit_count_crop_fallback', 'digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash')
 # Schemes with the check of digit_count and the second pass of digit_count_crop
-CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback')
+CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback',
+                'digit_count_crop_text_fallback_no_dash')
+# Schemes that fall back to the whole reading when the second pass gives 0 on a slot with text
+TEXT_FALLBACK_SCHEMES = ('digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash')
 
 
 class SchemeRecord:
@@ -490,6 +493,10 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
                       For the dark Lv.104 of the #29 dock, read as '104' with no '-': at GLYPH_WHITE only
                       its '4' is a glyph, and from it the second pass reads ''.
                       The text check keeps out the empty slots read as '1', at GLYPH_WHITE.
+        digit_count_crop_text_fallback_no_dash: digit_count_crop_text_fallback, but the whole reading needs no '-'
+                      to pass: a level in 1 to 125 as after_process gives it is enough, with the check of digit_count
+                      still on its digits. On the #29 dock at 61 px, 272 of 350 cards are read with no '-',
+                      like '120', and fail TwoPassLevelOcr.is_valid() though right; this passes them in one pass.
     The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
     read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
@@ -511,6 +518,8 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
     passed = []
     for index, (image, first) in enumerate(zip(images, firsts)):
         ok = reader.is_valid(first)
+        if not ok and scheme == 'digit_count_crop_text_fallback_no_dash':
+            ok = is_level(reader.after_process(first))
         if ok and scheme == 'pixel_empty':
             if first == '':
                 ok = not is_occupied(image, detector.occupied)
@@ -540,7 +549,7 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
         if ok:
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
         elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
-                scheme == 'digit_count_crop_text_fallback' and second[1] == 0
+                scheme in TEXT_FALLBACK_SCHEMES and second[1] == 0
                 and count_digits(image, detector.glyph) != 0):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         else:
