@@ -2,7 +2,7 @@
 Thresholds of #34: how a detection part of detection.py splits the text pixels of a slot from its background.
 
     FixedThreshold:       one value for every slot, GLYPH_WHITE 165 and OCCUPIED_LUMA 160 before #34.
-    OtsuThreshold:        Otsu's threshold of the slot, cv2.threshold as Alas's other code uses it, plus an offset.
+    OtsuThreshold:        Otsu's threshold of the slot, with cv2.threshold, plus an offset.
     RelativeThreshold:    a ratio of the brightest pixel of the slot.
     ClampedOtsuThreshold: Otsu's threshold of the slot, kept between a low and a high value.
 
@@ -63,7 +63,7 @@ def otsu(channel):
     Returns:
         float: Otsu's threshold of the channel, text pixels above it.
     """
-    threshold, _ = cv2.threshold(np.ascontiguousarray(channel), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    threshold, _ = cv2.threshold(np.ascontiguousarray(channel), 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     return threshold
 
 
@@ -82,6 +82,8 @@ class RelativeThreshold(Threshold):
     VALUES = tuple(round(ratio / 100, 2) for ratio in range(30, 100))
 
     def of(self, channel):
+        # The brightest pixel, as #34 asks, against recognition.md's averages:
+        # on about 2000 of the 2492 slots it is 250 to 255, so this is close to a fixed threshold there
         return self.value * float(channel.max())
 
 
@@ -96,6 +98,7 @@ class ClampedOtsuThreshold(Threshold):
         """
         super().__init__(value)
         self.high = high
+        # Low bounds up to the high one, where the threshold is the fixed one
         self.VALUES = tuple(range(60, high + 1))
 
     def of(self, channel):

@@ -21,7 +21,7 @@ def test_fixed_threshold_ignores_the_slot():
     assert FixedThreshold(165).of(two_level(180, 250)) == 165
 
 
-def test_otsu_threshold_splits_text_from_background_at_any_brightness():
+def test_otsu_threshold_splits_text_from_dark_mid_and_bright_backgrounds():
     for dark, bright in ((40, 200), (120, 170), (180, 250)):
         channel = two_level(dark, bright)
 

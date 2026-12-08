@@ -157,6 +157,23 @@ def part_truth(part, cell):
         raise ValueError('Unknown part: %s' % part)
 
 
+def part_threshold(part, detector):
+    """
+    Args:
+        part (str): One of PARTS.
+        detector (Detector): One of DETECTORS.
+
+    Returns:
+        Threshold: The threshold of the detector the part runs with.
+    """
+    if part == 'count_digits':
+        return detector.glyph
+    elif part == 'is_occupied':
+        return detector.occupied
+    else:
+        raise ValueError('Unknown part: %s' % part)
+
+
 def sweep(cells, part, threshold):
     """
     Args:
@@ -165,17 +182,17 @@ def sweep(cells, part, threshold):
         threshold (Threshold): Swept over its VALUES.
 
     Returns:
-        list[tuple]: Each value and the slots the part is right on at it.
+        list[tuple[object, frozenset]]: Each value and the indexes in cells of the slots the part is right on at it.
     """
-    counts = []
+    rights = []
     for value in threshold.VALUES:
         at = threshold.at(value)
-        right = 0
-        for cell in cells:
+        right = []
+        for index, cell in enumerate(cells):
             if part_output(part, cell.image, at) == part_truth(part, cell):
-                right += 1
-        counts.append((value, right))
-    return counts
+                right.append(index)
+        rights.append((value, frozenset(right)))
+    return rights
 
 
 def percent(right, total):
@@ -185,7 +202,8 @@ def percent(right, total):
 
 
 # Schemes run with every detector of DETECTORS: pixel_empty, the one scheme on is_occupied(),
-# and digit_count_crop_text_fallback, the winner of #33, on count_digits().
+# and digit_count_crop_text_fallback, the winner of #33, on count_digits(). The other schemes on count_digits(),
+# digit_count, digit_count_crop and digit_count_crop_fallback, keep the fixed thresholds: #33 left them behind.
 DETECTOR_SCHEMES = ('pixel_empty', 'digit_count_crop_text_fallback')
 # Readings in the report: two references with no check, the schemes of detection.py with the fixed thresholds,
 # then DETECTOR_SCHEMES with the other detectors, as scheme@detector
@@ -523,28 +541,33 @@ def winner_section(results, timings):
 # the empty slot of 12-4 fleet 1 slot 2 that the whole reading reads as '1', 11 screenshots over 3 runs:
 #     count_digits() 0 at GLYPH_WHITE keeps digit_count_crop_text_fallback from taking the '1', None would not;
 # the empty slots of #29 that count_digits() gives None at GLYPH_WHITE, 14 of them: text but no '.'.
-DARK_104 = ('20261207_153749 page 5 #', 6)
-EMPTY_READ_AS_1 = (('20261206_191139', '20261206_201053', '20261207_042652'), '12-4 fleet 1 #', 2)
+DARK_104_CARDS = 'dark Lv.104 card, #29 dock page 5 slot 6'
+DARK_104_GROUP = '20261207_153749 page 5 #'
+DARK_104_SLOT = 6
+EMPTY_READ_AS_1_SLOTS = 'empty slot read as \'1\', 12-4 fleet 1 slot 2'
+EMPTY_READ_AS_1_RUNS = ('20261206_191139', '20261206_201053', '20261207_042652')
+EMPTY_READ_AS_1_STAGE = '12-4 fleet 1 #'
+EMPTY_READ_AS_1_SLOT = 2
+BRIGHT_EMPTY_SLOTS = 'empty #29 slots with text but no \'.\' at 165'
 
 
 def named_slots(cells):
     """
     Returns:
-        OrderedDict: Key a description, value the cells of DARK_104, EMPTY_READ_AS_1 and
-            the empty #29 slots count_digits() gives None at GLYPH_WHITE, each empty if not in cells.
+        OrderedDict: Key DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS and BRIGHT_EMPTY_SLOTS,
+            value their cells, empty if not in cells.
     """
     named = OrderedDict()
-    prefix, slot = DARK_104
-    named['dark Lv.104 card, #29 dock page 5 slot 6'] = [
-        cell for cell in cells if cell.group.startswith(prefix) and cell.slot == slot]
-    runs, stage, slot = EMPTY_READ_AS_1
-    named['empty slot read as \'1\', 12-4 fleet 1 slot 2'] = []
+    named[DARK_104_CARDS] = [
+        cell for cell in cells if cell.group.startswith(DARK_104_GROUP) and cell.slot == DARK_104_SLOT]
+    named[EMPTY_READ_AS_1_SLOTS] = []
     for cell in cells:
         # Run slots only: a group of the 25 screenshots is a file name, with no space
         run, _, screenshot = cell.group.partition(' ')
-        if run in runs and screenshot.startswith(stage) and cell.slot == slot:
-            named['empty slot read as \'1\', 12-4 fleet 1 slot 2'].append(cell)
-    named['empty #29 slots with text but no \'.\' at 165'] = [
+        if run in EMPTY_READ_AS_1_RUNS and screenshot.startswith(EMPTY_READ_AS_1_STAGE) \
+                and cell.slot == EMPTY_READ_AS_1_SLOT:
+            named[EMPTY_READ_AS_1_SLOTS].append(cell)
+    named[BRIGHT_EMPTY_SLOTS] = [
         cell for cell in cells if cell.source == '#29' and cell.expected == 0 and count_digits(cell.image) is None]
     return named
 
@@ -569,24 +592,31 @@ def thresholds_section(tuning, cells):
     """
     lines = ['## Thresholds, #34', '',
              'Each threshold swept on the %d slots of #28 alone, never the #29 sidebar or dock. '
-             'Stable interval: the widest run of values that gets the most of them right; '
-             'the value used is its middle, but for fixed, kept at 165 and 160. '
+             'Stable interval: the widest run of values that gets the most of them right, '
+             'counted, not checked slot by slot; "same slots" says whether the very same slots are right '
+             'at every value of it. The value used is its middle, but for fixed, kept at 165 and 160. '
              'A part is right on a slot when `count_digits()` gives the digits of the correct level, '
              '0 on an empty slot, and when `is_occupied()` tells a ship from an empty slot.' % len(tuning), '',
-             '| part | detector | value used | stable interval | runs at that count | tuning right at the value |',
-             '| --- | --- | --- | --- | --- | --- |']
+             '| part | detector | value used | stable interval | same slots | runs at that count '
+             '| tuning right at the value |',
+             '| --- | --- | --- | --- | --- | --- | --- |']
     for part in PARTS:
         for detector in DETECTORS.values():
-            threshold = detector.glyph if part == 'count_digits' else detector.occupied
-            counts = sweep(tuning, part, threshold)
-            interval = stable_interval(counts)
+            threshold = part_threshold(part, detector)
+            rights = sweep(tuning, part, threshold)
+            interval = stable_interval([(value, len(right)) for value, right in rights])
             edge = ''
             if interval.low == threshold.VALUES[0] or interval.high == threshold.VALUES[-1]:
                 edge = ', at the edge of the sweep %s to %s' % (threshold.VALUES[0], threshold.VALUES[-1])
-            right = dict(counts)[threshold.value]
-            lines.append('| %s | %s | %s | %s to %s, %d right%s | %d | %s |' % (
-                part, detector.name, threshold, interval.low, interval.high, interval.right, edge, interval.runs,
-                percent(right, len(tuning))))
+            inside = set(right for value, right in rights if interval.low <= value <= interval.high)
+            if len(inside) == 1:
+                same = 'yes'
+            else:
+                same = 'no'
+            right = len(dict(rights)[threshold.value])
+            lines.append('| %s | %s | %s | %s to %s, %d right%s | %s | %d | %s |' % (
+                part, detector.name, threshold, interval.low, interval.high, interval.right, edge, same,
+                interval.runs, percent(right, len(tuning))))
 
     sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
     lines += ['', '### Parts at each detector, slot by slot, by data source', '',
@@ -594,7 +624,7 @@ def thresholds_section(tuning, cells):
               '| --- | --- |' + ' --- |' * (len(sources) + 1)]
     for part in PARTS:
         for detector in DETECTORS.values():
-            threshold = detector.glyph if part == 'count_digits' else detector.occupied
+            threshold = part_threshold(part, detector)
             right = OrderedDict((source, [0, 0]) for source in sources + ['empty'])
             for cell in cells:
                 ok = part_output(part, cell.image, threshold) == part_truth(part, cell)
@@ -620,7 +650,7 @@ def thresholds_section(tuning, cells):
         for part in PARTS:
             row = []
             for detector in DETECTORS.values():
-                threshold = detector.glyph if part == 'count_digits' else detector.occupied
+                threshold = part_threshold(part, detector)
                 row.append(tally_outputs(named, part, threshold))
             lines.append('| %s, %d | %s | %s | %s |' % (name, len(named), correct, part, ' | '.join(row)))
     return lines

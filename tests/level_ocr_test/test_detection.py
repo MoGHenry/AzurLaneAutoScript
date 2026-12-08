@@ -7,7 +7,8 @@ import pytest
 
 from module.level_ocr_test.dataset import find_cell, load_cells, load_dock, load_held_out
 from module.level_ocr_test.detection import DETECTORS, count_digits, is_occupied, read_template, run_scheme
-from module.level_ocr_test.evaluate import digits_of
+from module.level_ocr_test.evaluate import (
+    BRIGHT_EMPTY_SLOTS, DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS, digits_of, named_slots)
 
 # Lv.125 that the whole reading read as '-25' in #23
 DROPPED_DIGIT = ('20261206_183700 12-4 fleet 2 #2', 4)
@@ -155,32 +156,19 @@ def test_digit_count_crop_text_fallback_leaves_the_empty_slot_read_as_1_at_0(cel
     assert (records[1].first, records[1].second, records[1].value, records[1].fallback) == ('1', '?', 0, False)
 
 
-# Thresholds of #34, in DETECTORS, on the three kinds of slot the fixed thresholds get wrong or barely right:
-# the dark Lv.104 above; the empty slot read as '1' in #24, the same slot in 3 runs, 11 screenshots;
-# 14 empty slots of #29 whose background is 169 to 174 on darkest_channel(), brighter than every GLYPH_WHITE that
-# counts the data of #28 right, 153 to 172.
-EMPTY_READ_AS_1_RUNS = ('20261206_191139', '20261206_201053', '20261207_042652')
+# Thresholds of #34, in DETECTORS, on the three kinds of slot of named_slots() the fixed thresholds get wrong
+# or barely right: the dark Lv.104 above; the empty slot read as '1' in #24, the same slot in 3 runs, 11 screenshots;
+# 14 empty slots of #29 with text but no '.' at GLYPH_WHITE. Their brightest pixel on darkest_channel() is
+# 173 or 174 but on one at 169: only a GLYPH_WHITE of 174 or more gives all 14 a 0,
+# above every value that counts the data of #28 right, 153 to 172.
 
 
 @pytest.fixture(scope='module')
-def held_out():
+def named(cells, dock):
     held_out = load_held_out()
     if not held_out:
         pytest.skip('#29 sidebar runs are not in log/level_ocr_test/')
-    return held_out
-
-
-def dark_104_cards(dock):
-    return [cell for cell in dock if cell.group.startswith('20261207_153749 page 5 ') and cell.slot == 6]
-
-
-def empty_slots_read_as_1(cells, held_out):
-    return [cell for cell in cells + held_out if cell.group.split()[0] in EMPTY_READ_AS_1_RUNS
-            and ' 12-4 fleet 1 ' in cell.group and cell.slot == 2]
-
-
-def bright_empty_slots(held_out):
-    return [cell for cell in held_out if cell.expected == 0 and count_digits(cell.image) is None]
+    return named_slots(cells + held_out + dock)
 
 
 @pytest.mark.parametrize('detector, digits', [
@@ -189,8 +177,8 @@ def bright_empty_slots(held_out):
     ('relative', 1),
     ('otsu_clamped', 3),
 ])
-def test_count_digits_on_the_dark_104_by_detector(dock, detector, digits):
-    cards = dark_104_cards(dock)
+def test_count_digits_on_the_dark_104_by_detector(named, detector, digits):
+    cards = named[DARK_104_CARDS]
 
     assert len(cards) == 5
     assert [count_digits(card.image, DETECTORS[detector].glyph) for card in cards] == [digits] * 5
@@ -203,12 +191,20 @@ def test_count_digits_on_the_dark_104_by_detector(dock, detector, digits):
     ('relative', None),
     ('otsu_clamped', 0),
 ])
-def test_count_digits_on_the_empty_slot_read_as_1_by_detector(cells, held_out, detector, digits):
-    slots = empty_slots_read_as_1(cells, held_out)
+def test_count_digits_on_the_empty_slot_read_as_1_by_detector(named, detector, digits):
+    slots = named[EMPTY_READ_AS_1_SLOTS]
 
     assert len(slots) == 11
     assert all(slot.expected == 0 for slot in slots)
     assert [count_digits(slot.image, DETECTORS[detector].glyph) for slot in slots] == [digits] * 11
+
+
+@pytest.mark.parametrize('detector', list(DETECTORS))
+def test_no_detector_finds_the_dot_on_the_bright_empty_slots(named, detector):
+    slots = named[BRIGHT_EMPTY_SLOTS]
+
+    assert len(slots) == 14
+    assert [count_digits(slot.image, DETECTORS[detector].glyph) for slot in slots] == [None] * 14
 
 
 @pytest.mark.parametrize('detector, occupied', [
@@ -217,11 +213,9 @@ def test_count_digits_on_the_empty_slot_read_as_1_by_detector(cells, held_out, d
     ('relative', True),
     ('otsu_clamped', True),
 ])
-def test_no_detector_finds_the_dot_on_the_bright_empty_slots(held_out, detector, occupied):
-    slots = bright_empty_slots(held_out)
+def test_is_occupied_on_the_bright_empty_slots_by_detector(named, detector, occupied):
+    slots = named[BRIGHT_EMPTY_SLOTS]
 
-    assert len(slots) == 14
-    assert [count_digits(slot.image, DETECTORS[detector].glyph) for slot in slots] == [None] * 14
     assert [is_occupied(slot.image, DETECTORS[detector].occupied) for slot in slots] == [occupied] * 14
 
 
