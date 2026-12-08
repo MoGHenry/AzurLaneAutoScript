@@ -459,6 +459,8 @@ def timing_section(timings):
     Args:
         timings (OrderedDict): Key a kind, value its Timing.
     """
+    if not timings:
+        return ['## Time per group', '', 'Not timed, `--repeat 0`: see the report of #38.']
     lines = ['## Time per group', '',
              'Each screenshot read by every reading in turn. Worst: every slot through the second pass. '
              'A scheme over %d times the whole reading in mean, on either kind, is out.' % MAX_SLOWDOWN]
@@ -831,7 +833,7 @@ def interval_row(name, used, values, rights, total):
     """
     Args:
         name (str): The parameter.
-        used: Its value in detection.py or dataset.py.
+        used (int): Its value in detection.py or dataset.py.
         values (list): The values swept, from low to high.
         rights (list[frozenset]): The slots right at each value.
         total (int): Slots swept on.
@@ -882,6 +884,10 @@ def part_rights(cells, parameter, value):
 
 def second_pass_rights(cells, margin):
     """
+    Args:
+        cells (list[Cell]):
+        margin (int): See read_second_at_digits().
+
     Returns:
         frozenset: Indexes in cells of the occupied slots read_second_at_digits() reads right with the margin.
     """
@@ -899,6 +905,8 @@ def second_pass_rights(cells, margin):
 
 
 DOCK_WIDTHS = list(range(50, 63))
+COORDINATES_HEAD = ['| parameter | value used | stable interval | same slots | runs at that count '
+                    '| right at the value |', '| --- | --- | --- | --- | --- | --- |']
 
 
 def coordinates_section(tuning, dock):
@@ -911,9 +919,7 @@ def coordinates_section(tuning, dock):
              'Each coordinate and count of the detection parts swept alone, the others as they are, '
              'on the %d slots of the tuning set. Columns as in "Thresholds, #34". '
              'A part is right as there; the crop margin of the second pass of `digit_count_crop` is right '
-             'on an occupied slot it reads the level of.' % len(tuning), '',
-             '| parameter | value used | stable interval | same slots | runs at that count '
-             '| right at the value |', '| --- | --- | --- | --- | --- | --- |']
+             'on an occupied slot it reads the level of.' % len(tuning), ''] + COORDINATES_HEAD
 
     sweeps = [
         ('count_digits DOT_MAX_HEIGHT', DOT_MAX_HEIGHT, list(range(1, 13))),
@@ -944,8 +950,7 @@ def coordinates_section(tuning, dock):
     lines += ['', 'Dock crop width, `DOCK_LEVEL_WIDTH`, by the final level of `%s` on the %d dock cards. '
               'Held-out data: the dock has no tuning set, and #35 set the width on these very cards '
               'before the split; until the #31 dock comes in, no dock card is unseen.' % (TEXT_FALLBACK, len(dock)),
-              '', '| parameter | value used | stable interval | same slots | runs at that count '
-              '| right at the value |', '| --- | --- | --- | --- | --- | --- |',
+              ''] + COORDINATES_HEAD + [
               interval_row('dock DOCK_LEVEL_WIDTH', DOCK_LEVEL_WIDTH, DOCK_WIDTHS, rights, len(dock))]
     return lines
 
@@ -1007,24 +1012,46 @@ def perturbation_section(results, perturbed):
     return lines
 
 
+def new_errors(results, rows):
+    """
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        rows (OrderedDict): Output of run_all() on the same slots perturbed, in the same order.
+
+    Returns:
+        OrderedDict: Key one of NAMES, value a dict, key WRONG_LEVEL and ZERO,
+            value the (cell, record) of the perturbed slots with that outcome that the slots as they are do not have.
+    """
+    errors = OrderedDict()
+    for name, records in results.items():
+        new = {WRONG_LEVEL: [], ZERO: []}
+        for (cell, record), (_, changed) in zip(records, rows[name]):
+            before = outcome(cell.expected, record.value)
+            after = outcome(cell.expected, changed.value)
+            if after != before and after in new:
+                new[after].append((cell, changed))
+        errors[name] = new
+    return errors
+
+
 def failures_section(results, perturbed):
     """
-    The known failures: the magnitude each reading starts to fail at, and the new wrong levels of the schemes.
+    The known failures: the magnitude each reading starts to fail at, and the slots it fails on.
     """
-    base = errors_of(results)
-    errors = OrderedDict((perturbation, errors_of(rows)) for perturbation, rows in perturbed.items())
-    darker = [p for p in errors if p.kind == BRIGHTNESS and p.magnitude < 0]
-    brighter = [p for p in errors if p.kind == BRIGHTNESS and p.magnitude > 0]
-    others = [p for p in errors if p.kind != BRIGHTNESS]
+    new = OrderedDict((perturbation, new_errors(results, rows)) for perturbation, rows in perturbed.items())
+    darker = [p for p in new if p.kind == BRIGHTNESS and p.magnitude < 0]
+    brighter = [p for p in new if p.kind == BRIGHTNESS and p.magnitude > 0]
+    others = [p for p in new if p.kind != BRIGHTNESS]
     lines = ['## Known failures, #36', '',
-             'Brightness: the smallest delta with more wrong levels, or more zeros, than the slots as they are; '
-             '`-` if none up to %s. Shifts and background: each that adds wrong levels or zeros, '
-             'as +wrong levels / +zeros.' % ', '.join(p.name for p in darker[-1:] + brighter[-1:]), '',
+             'Slot by slot against the slots as they are: a new wrong level is a slot the perturbation gives '
+             'a wrong level that it did not have, a new zero likewise. Brightness: the smallest delta with '
+             'a new wrong level, or a new zero; `-` if none up to %s. Shifts and background: each with any, '
+             'as new wrong levels / new zeros.' % ', '.join(p.name for p in darker[-1:] + brighter[-1:]), '',
              '| reading | darker, wrong level from | darker, zero from | brighter, wrong level from '
              '| brighter, zero from | shifts and background |', '| --- | --- | --- | --- | --- | --- |']
 
     def start(chosen, name, which):
-        found = onset([(p.magnitude, errors[p][name][which]) for p in chosen], base[name][which])
+        found = onset([(p.magnitude, len(new[p][name][which])) for p in chosen], 0)
         if found is None:
             return '-'
         return '%+d' % found
@@ -1032,32 +1059,31 @@ def failures_section(results, perturbed):
     for name in results:
         added = []
         for p in others:
-            wrong = errors[p][name][0] - base[name][0]
-            zero = errors[p][name][1] - base[name][1]
+            wrong = len(new[p][name][WRONG_LEVEL])
+            zero = len(new[p][name][ZERO])
             if wrong > 0 or zero > 0:
-                added.append('%s +%d / +%d' % (p.name, max(wrong, 0), max(zero, 0)))
+                added.append('%s %d / %d' % (p.name, wrong, zero))
+        if not added:
+            added = ['-']
         lines.append('| %s | %s | %s | %s | %s | %s |' % (
-            name, start(darker, name, 0), start(darker, name, 1), start(brighter, name, 0), start(brighter, name, 1),
-            ', '.join(added) or '-'))
+            name, start(darker, name, WRONG_LEVEL), start(darker, name, ZERO),
+            start(brighter, name, WRONG_LEVEL), start(brighter, name, ZERO), ', '.join(added)))
 
-    lines += ['', '### New wrong levels of the schemes', '',
-              'For `master`, `whole`, `%s` and `%s`: the slots each perturbation gives a wrong level '
-              'that the slots as they are do not, grouped as in "Slots each reading got wrong"; '
-              'at most %d kinds each.' % (TEXT_FALLBACK, NO_DASH, MAX_KINDS)]
-    for name in ('master', 'whole', TEXT_FALLBACK, NO_DASH):
-        before = set(id(cell) for cell, record in results[name] if outcome(cell.expected, record.value) == WRONG_LEVEL)
-        # Perturbed copies are new cells in the order of the slots: match them by position
-        order = [id(cell) for cell, _ in results[name]]
-        for perturbation, rows in perturbed.items():
-            new = [(cell, record) for position, (cell, record) in enumerate(rows[name])
-                   if outcome(cell.expected, record.value) == WRONG_LEVEL and order[position] not in before]
-            if not new:
-                continue
-            summary = summarize_wrong(new, checked=name in CHECKED)
-            lines += ['', '`%s`, %s %s, %d slots:' % (name, perturbation.kind, perturbation.name, len(new))]
-            lines += summary[:MAX_KINDS]
-            if len(summary) > MAX_KINDS:
-                lines.append('- and %d more kinds' % (len(summary) - MAX_KINDS))
+    for which in (WRONG_LEVEL, ZERO):
+        lines += ['', '### New %ss of the schemes' % which, '',
+                  'For `master`, `whole`, `%s` and `%s`: the slots of each new %s, '
+                  'grouped as in "Slots each reading got wrong"; at most %d kinds each.'
+                  % (TEXT_FALLBACK, NO_DASH, which, MAX_KINDS)]
+        for name in ('master', 'whole', TEXT_FALLBACK, NO_DASH):
+            for perturbation, errors in new.items():
+                chosen = errors[name][which]
+                if not chosen:
+                    continue
+                summary = summarize_wrong(chosen, checked=name in CHECKED)
+                lines += ['', '`%s`, %s %s, %d slots:' % (name, perturbation.kind, perturbation.name, len(chosen))]
+                lines += summary[:MAX_KINDS]
+                if len(summary) > MAX_KINDS:
+                    lines.append('- and %d more kinds' % (len(summary) - MAX_KINDS))
     return lines
 
 
@@ -1081,12 +1107,14 @@ def named_sweep_section(cells):
             cell for cell in dock_cards(cells, (DARK_104_CARD,)) if cell.kind == kind]
     sets[BRIGHT_EMPTY_SLOTS] = named[BRIGHT_EMPTY_SLOTS]
     lines = ['### Named slots by brightness, steps of 1', '',
-             'Each delta from %d to %+d added to every pixel. Each cell: the outputs and how many slots gave each. '
+             'Each delta from %d to %+d added to every pixel. Each cell: the outputs and how many slots gave each; '
+             'the first column pairs the `count_digits()` of a slot, None for text with no `.`, '
+             'with its whole reading. '
              'Schemes: `passed` `o` in one pass, `x` read again; '
              'then the second pass, `?` no digit, `-` not read again; '
              'then the level.' % (NAMED_DELTAS[0], NAMED_DELTAS[-1]), '',
-             '| slots | delta | count_digits | whole reading | %s | %s |' % (TEXT_FALLBACK, NO_DASH),
-             '| --- | --- | --- | --- | --- | --- |']
+             '| slots | delta | count_digits and whole reading, slot by slot | %s | %s |' % (TEXT_FALLBACK, NO_DASH),
+             '| --- | --- | --- | --- | --- |']
 
     def scheme_outputs(records):
         return '%s; %s; %s' % (
@@ -1096,15 +1124,15 @@ def named_sweep_section(cells):
 
     for label, chosen in sets.items():
         if not chosen:
-            lines.append('| %s | not in the data | | | | |' % label)
+            lines.append('| %s | not in the data | | | |' % label)
             continue
         correct = ', '.join('Lv.%d' % level if level else 'empty'
                             for level in sorted(set(cell.expected for cell in chosen)))
         rows = []
         for delta in NAMED_DELTAS:
             images = [brighten(cell.image, delta) for cell in chosen]
-            row = (count_outputs([count_digits(image) for image in images]),
-                   count_outputs([repr(raw) for raw in read_whole(reader, images)]),
+            pairs = ['%s %r' % (count_digits(image), raw) for image, raw in zip(images, read_whole(reader, images))]
+            row = (count_outputs(pairs),
                    scheme_outputs(run_scheme(TEXT_FALLBACK, images)),
                    scheme_outputs(run_scheme(NO_DASH, images)))
             rows.append((delta, ' | '.join(row)))
@@ -1133,8 +1161,6 @@ def resweep_section(perturbed_tuning):
     for part in PARTS:
         threshold = part_threshold(part, FIXED)
         for perturbation, cells in perturbed_tuning.items():
-            if perturbation.name not in RESWEPT:
-                continue
             rights = sweep(cells, part, threshold)
             interval = stable_interval([(value, len(right)) for value, right in rights])
             if interval.low <= threshold.value <= interval.high:
@@ -1219,7 +1245,8 @@ def main():
             logger.info('Perturbation: %s %s' % (perturbation.kind, perturbation.name))
             changed = perturbation.apply(cells)
             perturbed[perturbation] = run_all(changed)
-            perturbed_tuning[perturbation] = [cell for cell in changed if split_of(cell) == TUNING]
+            if perturbation.name in RESWEPT:
+                perturbed_tuning[perturbation] = [cell for cell in changed if split_of(cell) == TUNING]
         sections += [perturbation_section(results, perturbed), failures_section(results, perturbed),
                      named_sweep_section(cells), resweep_section(perturbed_tuning)]
     for section in sections:

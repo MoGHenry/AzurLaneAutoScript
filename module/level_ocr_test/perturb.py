@@ -11,7 +11,7 @@ import random
 
 import numpy as np
 
-from module.level_ocr_test.dataset import Cell
+from module.level_ocr_test.dataset import Cell, split_of
 from module.level_ocr_test.detection import darkest_channel
 
 
@@ -47,6 +47,10 @@ def shift(image, dx, dy):
 
 def with_image(cell, image):
     """
+    Args:
+        cell (Cell):
+        image (np.ndarray): RGB crop to put in its place.
+
     Returns:
         Cell: A copy of the cell with another crop.
     """
@@ -56,9 +60,11 @@ def with_image(cell, image):
 # Seed of swap_background(), fixed so that every run picks the same backgrounds
 SEED = 36
 # How much of a pixel is text, on darkest_channel(): none at TEXT_LOW, all from TEXT_HIGH up.
-# On the occupied slots of #28, the background away from the text is 85 at the median, 154 at the 99th percentile.
+# On the occupied slots of #28, the background is 85 at the median, 154 at the 99th percentile: every pixel
+# but the text pixels of text_mask() at GLYPH_WHITE, dilated by a 5x5 square, and the top and bottom rows counted in.
 # 'LV.' is near white, but the digits are pale blue or lavender, 180 to 200 on many slots:
-# a ramp from 150 to 230 left them half see-through, and the whole reading then read 314 of 402 slots as 0.
+# a ramp from 150 to 230 left them half see-through, and the whole reading then read 314 of the 402 slots
+# of #28 as 0, with backgrounds from those slots only; 19 at 140 to 180.
 # A bright portrait behind the text still comes through, as its own pixels are above TEXT_LOW.
 TEXT_LOW = 140
 TEXT_HIGH = 180
@@ -66,16 +72,17 @@ TEXT_HIGH = 180
 
 def swap_background(cells, seed=SEED):
     """
-    Put the text of each occupied sidebar slot on an empty sidebar slot of another screenshot,
-    picked at random with the seed, as if the map behind the sidebar were another.
+    Put the text of each occupied sidebar slot on an empty sidebar slot of another screenshot
+    of the same part of the data split, picked at random with the seed, as if the map behind the sidebar were another.
+    The same split, so that a tuning slot never carries pixels of a held-out one.
 
     Args:
-        cells (list[Cell]):
-        seed (int):
+        cells (list[Cell]): Every slot of the run.
+        seed (int): Of the random picks, SEED but in tests.
 
     Returns:
         list[Cell]: One per cell, in its order. Empty slots, dock cards, and slots with no empty slot
-            of another screenshot of the same size to use, are the same crops as given.
+            of another screenshot of the same size and split to use, are the same crops as given.
     """
     rng = random.Random(seed)
     backgrounds = [cell for cell in cells if cell.kind == 'sidebar' and cell.expected == 0]
@@ -85,7 +92,8 @@ def swap_background(cells, seed=SEED):
             swapped.append(cell)
             continue
         choices = [background for background in backgrounds
-                   if background.group != cell.group and background.image.shape == cell.image.shape]
+                   if background.group != cell.group and background.image.shape == cell.image.shape
+                   and split_of(background) == split_of(cell)]
         if not choices:
             swapped.append(cell)
             continue

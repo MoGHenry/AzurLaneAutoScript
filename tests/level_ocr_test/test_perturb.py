@@ -91,3 +91,14 @@ def test_merge_runs_joins_neighbouring_values_with_the_same_outputs():
 
     assert merge_runs(rows) == [(60, 62, '0 x11'), (63, 64, '0 x10, None x1'), (65, 65, '0 x11')]
     assert merge_runs([]) == []
+
+
+def test_swap_background_takes_the_background_of_a_tuning_slot_from_the_tuning_set_only():
+    ship = made_up_slot('run 12-4 fleet 1 #1', 120, 0, text=True)
+    tuning = made_up_slot('run 13-4 fleet 1 #1', 0, 100)
+    held_out = Cell('#29', 'run 14-4 fleet 1 #1', 0, np.full((19, 68, 3), 170, dtype=np.uint8), 0)
+
+    for seed in range(10):
+        swapped = swap_background([ship, tuning, held_out], seed=seed)
+
+        assert (swapped[0].image[:, 34:] == 100).all()
