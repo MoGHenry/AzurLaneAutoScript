@@ -254,11 +254,14 @@ def read_template(image):
     return ''.join(match_glyph(glyph_canvas(image, run), templates) for run in runs)
 
 
-SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop')
+SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop',
+           'digit_count_crop_fallback', 'digit_count_crop_text_fallback')
+# Schemes with the check of digit_count and the second pass of digit_count_crop
+CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback')
 
 
 class SchemeRecord:
-    def __init__(self, first, passed, second, value):
+    def __init__(self, first, passed, second, value, fallback=False):
         """
         Args:
             first (str): Model output of the whole reading, the first pass.
@@ -266,15 +269,17 @@ class SchemeRecord:
             second (str | None): Model output of the second pass, '?' if no '.' is found,
                 None if the slot was not read again.
             value (int): Level the scheme gives the slot.
+            fallback (bool): True if the scheme gave the slot its whole reading after all, the second pass failing.
         """
         self.first = first
         self.passed = passed
         self.second = second
         self.value = value
+        self.fallback = fallback
 
     def __repr__(self):
-        return 'SchemeRecord(first=%r, passed=%s, second=%r, value=%s)' % (
-            self.first, self.passed, self.second, self.value)
+        return 'SchemeRecord(first=%r, passed=%s, second=%r, value=%s, fallback=%s)' % (
+            self.first, self.passed, self.second, self.value, self.fallback)
 
 
 _reader = []
@@ -436,6 +441,14 @@ def run_scheme(scheme, images, read_all_again=False):
         template:     the whole reading has the digits read_template() reads.
         digit_count_crop: the check of digit_count, with read_second_at_digits() as the second pass
                       instead of the one of TwoPassLevelOcr.
+        digit_count_crop_fallback: digit_count_crop, then on a slot the second pass finds no digit in,
+                      the whole reading after all, if it passes TwoPassLevelOcr.is_valid().
+                      On the data it gives no slot a level: a slot it falls back on is empty, read as ''.
+        digit_count_crop_text_fallback: digit_count_crop, then on a slot the second pass gives 0
+                      and count_digits() finds text in, the whole reading after all, as after_process gives it.
+                      For the dark Lv.104 of the #29 dock, read as '104' with no '-': at GLYPH_WHITE only
+                      its '4' is a glyph, and from it the second pass reads ''.
+                      The text check keeps out the empty slots read as '1'.
 
     Args:
         scheme (str): One of SCHEMES.
@@ -459,7 +472,7 @@ def run_scheme(scheme, images, read_all_again=False):
                 ok = not is_occupied(image)
             else:
                 ok = is_occupied(image)
-        elif ok and scheme in ('digit_count', 'digit_count_crop'):
+        elif ok and scheme in ('digit_count',) + CROP_SCHEMES:
             ok = count_digits(image) == len(first_digits(first))
         elif ok and scheme == 'cross_check':
             ok = reader.after_process(first) == seconds[index][1]
@@ -470,7 +483,7 @@ def run_scheme(scheme, images, read_all_again=False):
         if read_all_again:
             passed = [False] * len(images)
         failed = [index for index, ok in enumerate(passed) if not ok]
-        if scheme == 'digit_count_crop':
+        if scheme in CROP_SCHEMES:
             read_again = read_second_at_digits
         else:
             read_again = read_second
@@ -478,9 +491,13 @@ def run_scheme(scheme, images, read_all_again=False):
         for index, result in zip(failed, read_again(reader, [images[index] for index in failed])):
             seconds[index] = result
     records = []
-    for first, ok, second in zip(firsts, passed, seconds):
+    for image, first, ok, second in zip(images, firsts, passed, seconds):
         if ok:
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
+        elif scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first):
+            records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
+        elif scheme == 'digit_count_crop_text_fallback' and second[1] == 0 and count_digits(image) != 0:
+            records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
     return records

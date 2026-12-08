@@ -5,7 +5,7 @@ and the crops of the #23 and #24 runs in log/level_ocr_test/. Their correct leve
 """
 import pytest
 
-from module.level_ocr_test.dataset import find_cell, load_cells
+from module.level_ocr_test.dataset import find_cell, load_cells, load_dock
 from module.level_ocr_test.detection import count_digits, is_occupied, read_template, run_scheme
 from module.level_ocr_test.evaluate import digits_of
 
@@ -103,3 +103,52 @@ def test_digit_count_crop_reads_the_dropped_digit_slot_right(cells):
     records = run_scheme('digit_count_crop', [dropped.image, empty.image])
 
     assert [(record.passed, record.value) for record in records] == [(False, 125), (False, 0)]
+
+
+# Lv.104 on a dark background on page 5 of the #29 dock, all 5 screenshots: the whole reading reads '104'
+# with no '-', which fails the check; at GLYPH_WHITE only the '4' is a glyph, and from it the second pass reads ''
+DARK_104 = ('20261207_153749 page 5 #1', 6)
+
+
+@pytest.fixture(scope='module')
+def dock():
+    dock = load_dock()
+    if not dock:
+        pytest.skip('#29 dock cards are not in log/level_ocr_test/')
+    return dock
+
+
+def test_digit_count_crop_fallback_leaves_the_dark_104_at_0(dock):
+    # Its second pass finds a digit and its whole reading fails the check, so neither condition holds
+    record = run_scheme('digit_count_crop_fallback', [find_cell(dock, *DARK_104).image])[0]
+
+    assert (record.first, record.passed, record.second, record.value) == ('104', False, '', 0)
+
+
+def test_digit_count_crop_fallback_reads_the_sidebar_misreads_as_digit_count_crop(cells):
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    records = run_scheme('digit_count_crop_fallback', [dropped.image, empty.image])
+
+    assert (records[0].second, records[0].value) == ('125', 125)
+    # The second pass finds no digit, yet '1' fails the check of TwoPassLevelOcr
+    assert (records[1].first, records[1].second, records[1].value) == ('1', '?', 0)
+
+
+def test_digit_count_crop_text_fallback_reads_the_dark_104_as_its_whole_reading(dock):
+    # The second pass gives 0 on a card with a glyph, so the whole reading is taken, '-' or not
+    record = run_scheme('digit_count_crop_text_fallback', [find_cell(dock, *DARK_104).image])[0]
+
+    assert (record.first, record.second, record.value, record.fallback) == ('104', '', 104, True)
+
+
+def test_digit_count_crop_text_fallback_leaves_the_empty_slot_read_as_1_at_0(cells):
+    # count_digits() finds no text in it, so its whole reading '1' is not taken
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    empty = find_cell(cells, *EMPTY_READ_AS_1)
+
+    records = run_scheme('digit_count_crop_text_fallback', [dropped.image, empty.image])
+
+    assert (records[0].second, records[0].value) == ('125', 125)
+    assert (records[1].first, records[1].second, records[1].value, records[1].fallback) == ('1', '?', 0, False)

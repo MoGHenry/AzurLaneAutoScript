@@ -314,16 +314,19 @@ def summarize_wrong(wrong, checked=True):
     """
     kinds = OrderedDict()
     for cell, record in wrong:
-        key = (cell.source, cell.expected, record.first, record.passed, record.second, record.value)
+        key = (cell.source, cell.expected, record.first, record.passed, record.second, record.value,
+               record.fallback)
         kinds.setdefault(key, []).append(cell)
     lines = []
-    for (source, expected, first, passed, second, value), cells in kinds.items():
+    for (source, expected, first, passed, second, value, fallback), cells in kinds.items():
         if not checked:
             how = 'read %r' % first
         elif passed:
             how = 'first %r passed' % first
         else:
             how = 'first %r failed, second %r' % (first, second)
+            if fallback:
+                how += ', fell back to the first'
         lines.append('- %s, Lv.%s, %d slots: %s, gives %s, %s, e.g. %s slot %s' % (
             source, expected, len(cells), how, value, outcome(expected, value), cells[0].group, cells[0].slot))
     return lines

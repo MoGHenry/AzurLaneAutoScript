@@ -121,6 +121,8 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - `cross_check`：整段读和第二遍的读数一致才通过，第二遍每格都跑。
   - `template`：`read_template()` 用数字模板读，跟整段读出的数字比。
   - `digit_count_crop`：校验同 `digit_count`；第二遍不从 `locate_dot` 找到的 `.` 右边裁，而是从 `count_digits()` 找到的第一位数字左边 1 px 裁，还是 LevelOcr 的灰度图、纯数字读。
+  - `digit_count_crop_fallback`（#33）：同 `digit_count_crop`；第二遍找不到数字（`'?'`）、整段读又通过 `is_valid()` 时，改用整段读。这批数据上回退到的只有读成 `''` 的空位，结果跟 `digit_count_crop` 一样。
+  - `digit_count_crop_text_fallback`（#33）：同 `digit_count_crop`；第二遍记 0、`count_digits()` 又找到了字时，改用整段读（按 `after_process`，不要求 `-`）。针对 #29 船坞暗色 Lv.104：整段读 `'104'` 没有 `-`，165 下只有 `4` 算字形，从它裁出来读成 `''`。读成 `'1'` 的空位 `count_digits()` 是 0，挡在外面。
 - 报告：各方案的最终准确率（按数据来源分）、错等级和记 0 的格数、按位数拆开的准确率、读一组格子的平均和最坏耗时（平均跟只整段读比，侧边栏或船坞有一个超过 2 倍就不入选）、各读法读错的格子、各检测部件逐格的判断对不对、各方案的校验对整段读读错的格子拦下了几个，最后按票里的规则选出胜者。
 - 加 `--held-out` 会把 #29 的侧边栏数据（每格都存了裁图）作为单独一组一起评测，用来检查按 #28 数据调出来的方案在没见过的格子上行不行。
 - 加 `--dock` 会把船坞数据一起评测：`dataset.py` 的 `DOCK_RUNS` 里列的运行，正确等级是人工对着裁图标的，存在运行文件夹的 `labels.json`（键 `page N`，值这一页 14 张卡的等级，先上排 7 张）。现在只有 #29 的 `20261207_153749`。
