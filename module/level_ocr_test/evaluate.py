@@ -546,8 +546,9 @@ def winner_section(results, timings):
 #     count_digits() 0 at GLYPH_WHITE keeps digit_count_crop_text_fallback from taking the '1', None would not;
 # the empty slots of #29 that count_digits() gives None at GLYPH_WHITE, 14 of them: text but no '.'.
 DARK_104_CARDS = 'dark Lv.104 card, #29 dock page 5 slot 6'
-DARK_104_GROUP = '20261207_153749 page 5 #'
-DARK_104_SLOT = 6
+# Run of the #29 dock, and the page and slot of the dark Lv.104 on it
+DOCK_29_RUN = '20261207_153749'
+DARK_104_CARD = ('5', 6)
 EMPTY_READ_AS_1_SLOTS = 'empty slot read as \'1\', 12-4 fleet 1 slot 2'
 EMPTY_READ_AS_1_RUNS = ('20261206_191139', '20261206_201053', '20261207_042652')
 EMPTY_READ_AS_1_STAGE = '12-4 fleet 1 #'
@@ -562,8 +563,8 @@ def named_slots(cells):
             value their cells, empty if not in cells.
     """
     named = OrderedDict()
-    named[DARK_104_CARDS] = [
-        cell for cell in cells if cell.group.startswith(DARK_104_GROUP) and cell.slot == DARK_104_SLOT]
+    # At 62 px only, as the run cropped it, so that the rows of #34 stay as they were
+    named[DARK_104_CARDS] = [cell for cell in dock_cards(cells, (DARK_104_CARD,)) if cell.kind == 'dock']
     named[EMPTY_READ_AS_1_SLOTS] = []
     for cell in cells:
         # Run slots only: a group of the 25 screenshots is a file name, with no space
@@ -579,19 +580,30 @@ def named_slots(cells):
 # Cards of the #29 dock with the gold frame corner the whole reading read as a 4th digit at 62 px, #35:
 # Lv.125 on page 1 slot 13, Lv.120 on page 2 slot 13 and page 3 slot 11, 5 screenshots each
 FRAME_CORNER_CARDS = 'gold frame corner cards, #29 dock page 1 slot 13, page 2 slot 13, page 3 slot 11'
-FRAME_CORNER_RUN = '20261207_153749'
 FRAME_CORNER_SLOTS = (('1', 13), ('2', 13), ('3', 11))
 
 
-def dock_card(cell):
+def dock_29_card(cell):
     """
     Returns:
         tuple[str, int] | None: Page and slot of a card of the #29 dock, at any crop width; None for any other slot.
     """
-    match = re.match(r'%s (?:\d+px )?page (\d+) #\d+$' % FRAME_CORNER_RUN, cell.group)
+    match = re.match(r'%s (?:\d+px )?page (\d+) #\d+$' % DOCK_29_RUN, cell.group)
     if match and cell.kind.startswith('dock'):
         return match.group(1), cell.slot
     return None
+
+
+def dock_cards(cells, cards):
+    """
+    Args:
+        cells (list[Cell]):
+        cards (tuple[tuple[str, int]]): Page and slot of cards of the #29 dock.
+
+    Returns:
+        list[Cell]: Those cards in cells, at any crop width, in the order of cells.
+    """
+    return [cell for cell in cells if dock_29_card(cell) in cards]
 
 
 def frame_corner_cards(cells):
@@ -599,7 +611,21 @@ def frame_corner_cards(cells):
     Returns:
         list[Cell]: The cards of FRAME_CORNER_SLOTS in cells, in their order.
     """
-    return [cell for cell in cells if dock_card(cell) in FRAME_CORNER_SLOTS]
+    return dock_cards(cells, FRAME_CORNER_SLOTS)
+
+
+def count_outputs(outputs):
+    """
+    Args:
+        outputs (list): Outputs of a part or a reading over some slots.
+
+    Returns:
+        str: Each output and how many gave it, in the order they first come, like '0 x11' or '1 x2, 3 x3'.
+    """
+    counts = OrderedDict()
+    for output in outputs:
+        counts[output] = counts.get(output, 0) + 1
+    return ', '.join('%s x%d' % (output, count) for output, count in counts.items())
 
 
 def crop_section(cells):
@@ -615,12 +641,12 @@ def crop_section(cells):
              '| cards | width | whole reading | count_digits | second pass | text_fallback |',
              '| --- | --- | --- | --- | --- | --- |']
     named = OrderedDict()
-    named[FRAME_CORNER_CARDS] = frame_corner_cards
-    named[DARK_104_CARDS] = lambda cards: [cell for cell in cards if dock_card(cell) == ('5', DARK_104_SLOT)]
+    named[FRAME_CORNER_CARDS] = FRAME_CORNER_SLOTS
+    named[DARK_104_CARDS] = (DARK_104_CARD,)
     kinds = list(OrderedDict.fromkeys(cell.kind for cell in cells if cell.kind.startswith('dock')))
-    for name, select in named.items():
+    for name, slots in named.items():
         for kind in kinds:
-            cards = select([cell for cell in cells if cell.kind == kind])
+            cards = dock_cards([cell for cell in cells if cell.kind == kind], slots)
             if not cards:
                 continue
             images = [cell.image for cell in cards]
@@ -632,12 +658,7 @@ def crop_section(cells):
                 ['-' if record.second is None else repr(record.second) for record in records],
                 [str(record.value) for record in records],
             ]
-            row = []
-            for outputs in columns:
-                counts = OrderedDict()
-                for output in outputs:
-                    counts[output] = counts.get(output, 0) + 1
-                row.append(', '.join('%s x%d' % (output, count) for output, count in counts.items()))
+            row = [count_outputs(outputs) for outputs in columns]
             lines.append('| %s, %d | %s | %s |' % (name, len(cards), width, ' | '.join(row)))
     return lines
 
@@ -647,11 +668,7 @@ def tally_outputs(cells, part, threshold):
     Returns:
         str: Each output of the part over the cells and how many gave it, like '0 x11' or '1 x2, 3 x3'.
     """
-    outputs = OrderedDict()
-    for cell in cells:
-        output = part_output(part, cell.image, threshold)
-        outputs[output] = outputs.get(output, 0) + 1
-    return ', '.join('%s x%d' % (output, count) for output, count in outputs.items())
+    return count_outputs([part_output(part, cell.image, threshold) for cell in cells])
 
 
 def thresholds_section(tuning, cells):

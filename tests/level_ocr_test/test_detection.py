@@ -250,9 +250,14 @@ def read_values(images):
 
 def test_whole_reading_reads_the_frame_corner_as_a_4th_digit_at_62_px(dock):
     cards = frame_corner_cards(dock)
+    reader = get_reader()
+
+    raws = read_whole(reader, [card.image for card in cards])
 
     assert len(cards) == 15
-    assert read_values([card.image for card in cards]) == [0] * 15
+    assert sorted(zip([card.expected for card in cards], raws)) == [(120, '1201')] * 10 + [(125, '-1251')] * 5
+    # Over 125, so 0
+    assert [reader.after_process(raw) for raw in raws] == [0] * 15
 
 
 def test_whole_reading_reads_the_frame_corner_cards_right_at_61_px(dock):
