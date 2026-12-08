@@ -5,10 +5,11 @@ and the crops of the #23 and #24 runs in log/level_ocr_test/. Their correct leve
 """
 import pytest
 
-from module.level_ocr_test.dataset import find_cell, load_cells, load_dock, load_held_out
-from module.level_ocr_test.detection import DETECTORS, count_digits, is_occupied, read_template, run_scheme
+from module.level_ocr_test.dataset import find_cell, load_cells, load_dock, load_held_out, narrow_dock
+from module.level_ocr_test.detection import (
+    DETECTORS, count_digits, get_reader, is_occupied, read_template, read_whole, run_scheme)
 from module.level_ocr_test.evaluate import (
-    BRIGHT_EMPTY_SLOTS, DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS, digits_of, named_slots)
+    BRIGHT_EMPTY_SLOTS, DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS, digits_of, frame_corner_cards, named_slots)
 
 # Lv.125 that the whole reading read as '-25' in #23
 DROPPED_DIGIT = ('20261206_183700 12-4 fleet 2 #2', 4)
@@ -236,3 +237,50 @@ def test_text_fallback_with_clamped_otsu_reads_the_dark_104_as_lv_10(dock):
                         detector=DETECTORS['otsu_clamped'])[0]
 
     assert (record.first, record.second, record.value, record.fallback) == ('104', '10', 10, False)
+
+
+# Dock crop of #35, 61 px instead of 62, to cut off the gold frame corner. The 15 cards the corner was read on:
+# #29 dock page 1 slot 13, page 2 slot 13 and page 3 slot 11, on 5 screenshots each.
+
+
+def read_values(images):
+    reader = get_reader()
+    return [reader.after_process(raw) for raw in read_whole(reader, images)]
+
+
+def test_whole_reading_reads_the_frame_corner_as_a_4th_digit_at_62_px(dock):
+    cards = frame_corner_cards(dock)
+
+    assert len(cards) == 15
+    assert read_values([card.image for card in cards]) == [0] * 15
+
+
+def test_whole_reading_reads_the_frame_corner_cards_right_at_61_px(dock):
+    cards = frame_corner_cards(narrow_dock(dock))
+
+    assert len(cards) == 15
+    assert read_values([card.image for card in cards]) == [card.expected for card in cards]
+
+
+def test_text_fallback_reads_the_frame_corner_cards_right_at_61_px(dock):
+    cards = frame_corner_cards(narrow_dock(dock))
+
+    records = run_scheme('digit_count_crop_text_fallback', [card.image for card in cards])
+
+    assert [record.value for record in records] == [card.expected for card in cards]
+
+
+def test_is_occupied_finds_a_ship_on_every_dock_card_at_61_px(dock):
+    # At 62 px it takes 34 cards as empty, Lv.125 and Lv.104 cards
+    assert sum(not is_occupied(card.image) for card in dock) == 34
+    assert [card for card in narrow_dock(dock) if not is_occupied(card.image)] == []
+
+
+def test_text_fallback_still_reads_the_dark_104_at_61_px(dock):
+    # Measured when written: from 55 to 60 px its second pass reads the lone '4' as '1', a wrong level;
+    # at 61 px it reads '' as at 62, and the scheme falls back to the whole reading
+    card = find_cell(narrow_dock(dock), '20261207_153749 61px page 5 #1', 6)
+
+    record = run_scheme('digit_count_crop_text_fallback', [card.image])[0]
+
+    assert (record.first, record.second, record.value, record.fallback) == ('104', '', 104, True)

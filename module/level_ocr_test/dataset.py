@@ -190,6 +190,35 @@ def load_dock():
     return cells
 
 
+# Width of the level crop on a JP dock card, #35: card x 74 to 135, where CARD_LEVEL_GRIDS of JP is 74 to 136.
+# Some cards have a gold frame whose corner comes in from card x 130, crop column 56; the text ends by column 55.
+# At 62 px the whole reading and the second pass read the corner as a 4th digit on 15 cards of the #29 dock,
+# Lv.120 as '1201' and Lv.125 as '-1251', and is_occupied() takes 34 cards as empty.
+# Over the #29 dock, every width from 55 to 61 reads every card right with the whole reading and is_occupied(),
+# but only 61 with digit_count_crop_text_fallback: from 55 to 60 the second pass of the dark Lv.104
+# reads its lone '4' as '1', a wrong level, where at 61 and 62 it reads '' and the scheme falls back to 104.
+# The frame then still has up to 6 columns in the crop, in its top 6 rows.
+DOCK_LEVEL_WIDTH = 61
+
+
+def narrow_dock(cells, width=DOCK_LEVEL_WIDTH):
+    """
+    Args:
+        cells (list[Cell]): Dock cards as the run cropped them, from load_dock().
+        width (int): Columns to keep from the left.
+
+    Returns:
+        list[Cell]: The same cards cut to width, as a source, kind and groups of their own,
+            like '#29 dock 61px', 'dock 61px' and '20261207_153749 61px page 1 #1'.
+    """
+    narrowed = []
+    for cell in cells:
+        run, _, rest = cell.group.partition(' ')
+        narrowed.append(Cell('%s %dpx' % (cell.source, width), '%s %dpx %s' % (run, width, rest), cell.slot,
+                             cell.image[:, :width], cell.expected, kind='%s %dpx' % (cell.kind, width)))
+    return narrowed
+
+
 def load_cells():
     """
     Returns:

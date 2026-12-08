@@ -4,7 +4,7 @@ import json
 import cv2
 import numpy as np
 
-from module.level_ocr_test.dataset import Cell, load_dock_run
+from module.level_ocr_test.dataset import Cell, load_dock_run, narrow_dock
 from module.level_ocr_test.evaluate import RIGHT, WRONG_LEVEL, ZERO, outcome, tally
 
 
@@ -101,3 +101,22 @@ def test_load_dock_run_without_labels_gives_no_slot(tmp_path):
     (tmp_path / '20261207_150552').mkdir()
 
     assert load_dock_run('20261207_150552', folder=str(tmp_path)) == []
+
+
+def test_narrow_dock_cuts_each_card_to_its_left_61_columns_as_a_source_of_its_own():
+    image = np.zeros((22, 62, 3), dtype=np.uint8)
+    # The gold frame corner, on the last column only
+    image[:, 61] = 255
+    cell = Cell('#29 dock', '20261207_153749 page 1 #1', 13, image, 125, kind='dock')
+
+    narrowed = narrow_dock([cell])
+
+    assert len(narrowed) == 1
+    assert narrowed[0].image.shape == (22, 61, 3)
+    assert not narrowed[0].image.any()
+    assert (narrowed[0].source, narrowed[0].kind, narrowed[0].slot, narrowed[0].expected) == (
+        '#29 dock 61px', 'dock 61px', 13, 125)
+    # A group of its own, so it is never read in one model call with the 62 px cards
+    assert narrowed[0].group == '20261207_153749 61px page 1 #1'
+    # The 62 px card is left as it is
+    assert cell.image.shape == (22, 62, 3) and cell.source == '#29 dock'

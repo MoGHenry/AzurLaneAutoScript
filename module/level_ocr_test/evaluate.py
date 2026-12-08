@@ -21,12 +21,16 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
     9. Thresholds of #34: each detector of DETECTORS swept on the data of #28 alone, its stable intervals,
        the parts at its thresholds by data source, and the slots the fixed thresholds get wrong or barely right.
        The schemes of DETECTOR_SCHEMES run with each detector in the sections above, named scheme@detector.
+   10. The dock crop of #35: with --dock, the cards are read both as the run cropped them, 62 px,
+       and cut to DOCK_LEVEL_WIDTH of dataset.py, as a source and kind of their own, '#29 dock 61px'.
+       The frame corner cards and the dark Lv.104 at each width, the whole reading and the second pass apart.
 """
 import argparse
+import re
 import time
 from collections import OrderedDict
 
-from module.level_ocr_test.dataset import load_captures, load_cells, load_dock, load_held_out
+from module.level_ocr_test.dataset import load_captures, load_cells, load_dock, load_held_out, narrow_dock
 from module.level_ocr_test.detection import (
     DETECTORS, FIXED, SCHEMES, SchemeRecord, build_templates, count_digits, get_reader, is_occupied, read_master,
     read_second, read_template, read_whole, run_scheme, save_templates)
@@ -572,6 +576,72 @@ def named_slots(cells):
     return named
 
 
+# Cards of the #29 dock with the gold frame corner the whole reading read as a 4th digit at 62 px, #35:
+# Lv.125 on page 1 slot 13, Lv.120 on page 2 slot 13 and page 3 slot 11, 5 screenshots each
+FRAME_CORNER_CARDS = 'gold frame corner cards, #29 dock page 1 slot 13, page 2 slot 13, page 3 slot 11'
+FRAME_CORNER_RUN = '20261207_153749'
+FRAME_CORNER_SLOTS = (('1', 13), ('2', 13), ('3', 11))
+
+
+def dock_card(cell):
+    """
+    Returns:
+        tuple[str, int] | None: Page and slot of a card of the #29 dock, at any crop width; None for any other slot.
+    """
+    match = re.match(r'%s (?:\d+px )?page (\d+) #\d+$' % FRAME_CORNER_RUN, cell.group)
+    if match and cell.kind.startswith('dock'):
+        return match.group(1), cell.slot
+    return None
+
+
+def frame_corner_cards(cells):
+    """
+    Returns:
+        list[Cell]: The cards of FRAME_CORNER_SLOTS in cells, in their order.
+    """
+    return [cell for cell in cells if dock_card(cell) in FRAME_CORNER_SLOTS]
+
+
+def crop_section(cells):
+    """
+    The dock crop of #35, the whole reading and the second pass of digit_count_crop_text_fallback apart,
+    on the frame corner cards and the dark Lv.104, at each width of the dock in cells.
+    """
+    reader = get_reader()
+    lines = ['## Dock crop, #35', '',
+             'Each kind of dock card at each crop width: the whole reading, `count_digits()`, '
+             'the second pass of `digit_count_crop_text_fallback` (`?` where it finds no digit, '
+             '`-` where the card passed the check and was not read again), and the level the scheme gives.', '',
+             '| cards | width | whole reading | count_digits | second pass | text_fallback |',
+             '| --- | --- | --- | --- | --- | --- |']
+    named = OrderedDict()
+    named[FRAME_CORNER_CARDS] = frame_corner_cards
+    named[DARK_104_CARDS] = lambda cards: [cell for cell in cards if dock_card(cell) == ('5', DARK_104_SLOT)]
+    kinds = list(OrderedDict.fromkeys(cell.kind for cell in cells if cell.kind.startswith('dock')))
+    for name, select in named.items():
+        for kind in kinds:
+            cards = select([cell for cell in cells if cell.kind == kind])
+            if not cards:
+                continue
+            images = [cell.image for cell in cards]
+            width = '%d px' % images[0].shape[1]
+            records = run_scheme('digit_count_crop_text_fallback', images)
+            columns = [
+                [repr(raw) for raw in read_whole(reader, images)],
+                [str(count_digits(image)) for image in images],
+                ['-' if record.second is None else repr(record.second) for record in records],
+                [str(record.value) for record in records],
+            ]
+            row = []
+            for outputs in columns:
+                counts = OrderedDict()
+                for output in outputs:
+                    counts[output] = counts.get(output, 0) + 1
+                row.append(', '.join('%s x%d' % (output, count) for output, count in counts.items()))
+            lines.append('| %s, %d | %s | %s |' % (name, len(cards), width, ' | '.join(row)))
+    return lines
+
+
 def tally_outputs(cells, part, threshold):
     """
     Returns:
@@ -665,7 +735,7 @@ def main():
     parser.add_argument('--held-out', action='store_true',
                         help='Add the #29 sidebar runs, every slot saved, as a source of their own')
     parser.add_argument('--dock', action='store_true',
-                        help='Add the dock runs with labelled cards, DOCK_RUNS in dataset.py')
+                        help='Add the dock runs with labelled cards, DOCK_RUNS in dataset.py, at 62 px and at DOCK_LEVEL_WIDTH')
     args = parser.parse_args()
 
     if args.build_templates:
@@ -675,7 +745,8 @@ def main():
     if args.held_out:
         cells += load_held_out()
     if args.dock:
-        cells += load_dock()
+        dock = load_dock()
+        cells += dock + narrow_dock(dock)
     if not cells:
         raise SystemExit('No labelled slots, see module/level_ocr_test/dataset.py')
     sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
@@ -686,7 +757,9 @@ def main():
     # before 1825a074d, so their groups are not always 6 slots.
     timed = OrderedDict()
     timed['sidebar'] = [group for group in groups_of(cells).values() if group[0].source == 'captures']
-    timed['dock'] = [group for group in groups_of(cells).values() if group[0].kind == 'dock']
+    for kind in kinds:
+        if kind != 'sidebar':
+            timed[kind] = [group for group in groups_of(cells).values() if group[0].kind == kind]
     timings = OrderedDict()
     for kind, groups in timed.items():
         if groups:
@@ -698,7 +771,7 @@ def main():
     for section in (accuracy_section(results, sources), outcomes_section(results, kinds),
                     digits_section(results, kinds), timing_section(timings), wrong_section(results),
                     parts_section(cells), checks_section(results), winner_section(results, timings),
-                    thresholds_section(tuning, cells)):
+                    thresholds_section(tuning, cells), crop_section(cells)):
         lines += section + ['']
     text = '\n'.join(lines)
     # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.
