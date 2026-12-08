@@ -31,6 +31,8 @@ OCCUPIED_LUMA = 160
 # Text pixels an occupied slot has in its last 8 columns, where the last digit always is
 # since the text is right aligned. At OCCUPIED_LUMA, 29 or more on every occupied slot of the data, 0 on the empty one.
 OCCUPIED_PIXELS = 8
+# Last columns of the slot is_occupied() looks in
+OCCUPIED_COLUMNS = 8
 OCCUPIED = FixedThreshold(OCCUPIED_LUMA)
 
 
@@ -50,18 +52,20 @@ def darkest_channel(image):
     return np.min(image, axis=2)
 
 
-def is_occupied(image, threshold=OCCUPIED):
+def is_occupied(image, threshold=OCCUPIED, pixels=OCCUPIED_PIXELS, columns=OCCUPIED_COLUMNS):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
         threshold (Threshold): Of text pixels on the luma of the whole slot, see thresholds.py.
+        pixels (int): Text pixels a ship has at least, OCCUPIED_PIXELS but for the sweep of #36.
+        columns (int): Last columns to look in, OCCUPIED_COLUMNS but for the sweep of #36.
 
     Returns:
         bool: True if a ship is in the slot.
     """
     luma = rgb2luma(image)
-    text = luma[:, -8:] > threshold.of(luma)
-    return int(np.count_nonzero(text)) >= OCCUPIED_PIXELS
+    text = luma[:, -columns:] > threshold.of(luma)
+    return int(np.count_nonzero(text)) >= pixels
 
 
 # Threshold of text pixels on darkest_channel() to split glyphs. Every value from 153 to 172 counts every slot
@@ -113,11 +117,13 @@ def column_runs(mask):
     return runs
 
 
-def digit_runs(image, threshold=GLYPH):
+def digit_runs(image, threshold=GLYPH, dot_max_height=DOT_MAX_HEIGHT, dot_min_top=DOT_MIN_TOP):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
         threshold (Threshold): See text_mask().
+        dot_max_height (int): DOT_MAX_HEIGHT but for the sweep of #36.
+        dot_min_top (int): DOT_MIN_TOP but for the sweep of #36.
 
     Returns:
         list[tuple[int, int, int, int]] | None: Runs right of the '.', one per digit, from left to right.
@@ -129,22 +135,24 @@ def digit_runs(image, threshold=GLYPH):
     digits = []
     for run in reversed(runs):
         left, right, top, bottom = run
-        if bottom - top <= DOT_MAX_HEIGHT and top >= DOT_MIN_TOP:
+        if bottom - top <= dot_max_height and top >= dot_min_top:
             return digits[::-1]
         digits.append(run)
     return None
 
 
-def count_digits(image, threshold=GLYPH):
+def count_digits(image, threshold=GLYPH, dot_max_height=DOT_MAX_HEIGHT, dot_min_top=DOT_MIN_TOP):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
         threshold (Threshold): See text_mask().
+        dot_max_height (int): See digit_runs().
+        dot_min_top (int): See digit_runs().
 
     Returns:
         int | None: Digits of the level, 0 for a slot without text, None if text but no '.' is found.
     """
-    runs = digit_runs(image, threshold)
+    runs = digit_runs(image, threshold, dot_max_height, dot_min_top)
     if runs is None:
         return None
     return len(runs)
@@ -394,7 +402,11 @@ def read_second(reader, images):
     return results
 
 
-def read_second_at_digits(reader, images, threshold=GLYPH):
+# Columns left of the first digit read_second_at_digits() crops from
+CROP_MARGIN = 1
+
+
+def read_second_at_digits(reader, images, threshold=GLYPH, margin=CROP_MARGIN):
     """
     Second pass of digit_count_crop: the grey image of LevelOcr cropped 1 px left of the first digit
     digit_runs() finds, instead of right of the '.' locate_dot() finds, read with digits only.
@@ -407,6 +419,7 @@ def read_second_at_digits(reader, images, threshold=GLYPH):
         reader (TwoPassLevelOcr): Output of get_reader().
         images (list[np.ndarray]): RGB crops of the slots to read again.
         threshold (Threshold): Of digit_runs().
+        margin (int): CROP_MARGIN but for the sweep of #36.
 
     Returns:
         list[tuple[str, int]]: Model output, '?' if no digit is found, and level, 0 if invalid.
@@ -416,7 +429,7 @@ def read_second_at_digits(reader, images, threshold=GLYPH):
     for index, image in enumerate(images):
         runs = digit_runs(image, threshold)
         if runs:
-            left = max(runs[0][0] - 1, 0)
+            left = max(runs[0][0] - margin, 0)
             crops[index] = reader.pad(reader.to_grey(image)[:, left:])
     if crops:
         raws = reader.cnocr.atomic_ocr_for_single_lines(list(crops.values()), reader.digit_alphabet)

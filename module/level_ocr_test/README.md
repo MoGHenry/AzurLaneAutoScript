@@ -133,3 +133,15 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
 - 耗时分侧边栏（25 张截图，每组 6 格）和船坞（每组 14 格）两张表，每张有平均每组耗时和最坏情况（每格都走第二遍），都跟只整段读比。
 - 阈值（#34）：`thresholds.py` 里四种阈值，`detection.py` 的 `DETECTORS` 把它们配成检测部件（`count_digits()` 一个，`is_occupied()` 一个）：`fixed`（165 / 160，#34 之前的写法）、`otsu`（格子自己的 Otsu 阈值加一个偏移）、`relative`（格子最亮处的比例）、`otsu_clamped`（Otsu 阈值限制在一个下限和 165 / 160 之间）。`pixel_empty` 和 `digit_count_crop_text_fallback` 两个方案会用每种检测部件各跑一遍，表里记作 `方案@检测部件`；另外几个用 `count_digits()` 的方案（`digit_count`、`digit_count_crop`、`digit_count_crop_fallback`）#33 已经比下去了，只用 165 跑。报告最后一节「Thresholds, #34」：每种阈值只在 #28 的数据（`load_cells()`，402 格）上扫一遍，报稳定区间（拿到最多格子对的最宽的一段取值，另一列看这一段里对的是不是同一批格子）和用的值（区间中点，`fixed` 保留 165 / 160）；再按数据来源列两个部件的逐格对错；最后单列三种格子：船坞暗色 Lv.104、读成 `'1'` 的空位（11 格）、#29 上 165 下有字但找不到 `.` 的空位（14 格）。
 - 数字模板在 `digit_templates/`，是从那 25 张截图上切的。加 `--build-templates` 重新切。所以模板在这 25 张上是样本内，在 #23、#24 的裁图上才是样本外。
+- 数据划分（#36）：`dataset.py` 的 `split_of()` 把每格分进调参集（`TUNING`：25 张截图和 `DATA_RUNS`，即 #23、#24，`load_cells()` 的 402 格）或 held-out（`HELD_OUT`：#29 的侧边栏、全部船坞，包括以后 #31 的船坞，和以后加的任何运行）。阈值和坐标只在调参集上扫；held-out 只报结果。报告开头的「Split」一行列出两边的格数和数据来源。船坞没有调参集：#35 定 61 px 时用的就是 #29 船坞这批卡片，#31 的船坞进来前，没有一张船坞卡片是没见过的。
+- 坐标（#36）：报告「Coordinates, #36」在调参集上逐个扫 `count_digits()` 的 `DOT_MAX_HEIGHT`、`DOT_MIN_TOP`，`is_occupied()` 的 `OCCUPIED_PIXELS`、`OCCUPIED_COLUMNS`，第二遍从第一位数字左边裁的 `CROP_MARGIN`，列法同「Thresholds, #34」；船坞裁剪宽度 `DOCK_LEVEL_WIDTH` 在船坞上扫 50~62 px，看 `digit_count_crop_text_fallback` 的最终值。侧边栏 grid 本身偏 1 px 看下面的平移扰动。
+- 扰动（#36）：加 `--perturb`，`perturb.py` 把每格改一遍再用每种读法重读，共 17 档，每档约 5.5 分钟，全部约 1.5 小时；加 `--repeat 0` 可以不测耗时，省一个多小时（耗时见 #38 的报告）。
+  - 亮度：每个像素每个通道加 ±15、30、45、60、75、90，截到 0~255。
+  - 平移：裁图整体左右、上下各移 1 px，移进来的一列或一行复制边缘：运行只存了裁图，没有周围的像素。
+  - 换背景：侧边栏每个有船的格子，按最暗通道当透明度（140 以下全是背景，180 以上全是字；数字是淡蓝、淡紫色，最暗通道多在 180~200，起初用 150~230 时数字半透明，整段读把 402 格里 314 格读成 0），把字贴到另一张截图的一个空位裁图上，随机种子固定（`SEED`，36），每次跑结果一样。空位和船坞卡片不换。
+  - 报告「Perturbations, #36」：每种读法在每档扰动下的错等级数和记 0 数。「Known failures, #36」：每种读法变暗、变亮各从多大幅度开始比不扰动时多出错等级或记 0，平移和换背景各多出几格；`master`、`whole`、`digit_count_crop_text_fallback` 和 `_no_dash` 在每档扰动下新出现的错等级格子。「Named slots by brightness」：读成 `'1'` 的 11 格空位、暗色 Lv.104（62 px 和 61 px）、14 格亮空位，亮度 -100~+100 每 1 一档，`count_digits()`、整段读和两个方案的结果，结果相同的相邻幅度合成一行。「Fixed thresholds swept again」：165 / 160 在扰动后的调参集上重扫，看还在不在稳定区间里。
+
+```bash
+docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \
+  python -m module.level_ocr_test.evaluate --held-out --dock --perturb --repeat 0 --output log/level_ocr_test/detection_36.md
+```

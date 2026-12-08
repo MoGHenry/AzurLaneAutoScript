@@ -27,17 +27,31 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
    11. The no-dash check of #38 against digit_count_crop_text_fallback: the slots each passes in one pass by kind,
        the dropped digits, the empty slots read as text and the dark Lv.104 slot by slot,
        and every slot the two give different levels.
+   12. Coordinates of #36: each coordinate and count of the detection parts swept on the tuning set alone,
+       and the dock crop width on the dock, with their stable intervals.
+   13. With --perturb, the perturbations of #36, perturb.py: wrong levels and zeros of every reading
+       under each perturbation, the known failures, the magnitude each reading starts to fail at,
+       the slots of section 9 swept in brightness by steps of 1, and the fixed thresholds swept again
+       on the perturbed tuning set.
+
+The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
+the #29 sidebar, the dock and every later run are held out, only reported.
 """
 import argparse
 import re
 import time
 from collections import OrderedDict
 
-from module.level_ocr_test.dataset import load_captures, load_cells, load_dock, load_held_out, narrow_dock
+from module.level_ocr_test.dataset import (
+    DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock, split_of)
 from module.level_ocr_test.detection import (
-    DETECTORS, FIXED, SCHEMES, SchemeRecord, build_templates, count_digits, first_digits, get_reader, is_occupied,
-    read_master, read_second, read_template, read_whole, run_scheme, save_templates)
+    CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FIXED, OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES,
+    SchemeRecord, build_templates, count_digits, first_digits, get_reader, is_occupied, read_master, read_second,
+    read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
+from module.level_ocr_test.perturb import (
+    BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
 from module.level_ocr_test.thresholds import stable_interval
+from module.logger import logger
 
 MAX_SLOWDOWN = 2
 
@@ -521,6 +535,8 @@ def winner_section(results, timings):
         results (OrderedDict): Output of run_all().
         timings (OrderedDict): See timing_section().
     """
+    if not timings:
+        return ['## Winner', '', 'Not timed, `--repeat 0`: see the report of #38 for the time per group.']
     within = []
     for name in CHECKED:
         slow = False
@@ -811,9 +827,343 @@ def thresholds_section(tuning, cells):
     return lines
 
 
+def interval_row(name, used, values, rights, total):
+    """
+    Args:
+        name (str): The parameter.
+        used: Its value in detection.py or dataset.py.
+        values (list): The values swept, from low to high.
+        rights (list[frozenset]): The slots right at each value.
+        total (int): Slots swept on.
+
+    Returns:
+        str: A row of the table of coordinates_section().
+    """
+    interval = stable_interval([(value, len(right)) for value, right in zip(values, rights)])
+    edge = ''
+    if interval.low == values[0] or interval.high == values[-1]:
+        edge = ', at the edge of the sweep %s to %s' % (values[0], values[-1])
+    inside = set(right for value, right in zip(values, rights) if interval.low <= value <= interval.high)
+    if len(inside) == 1:
+        same = 'yes'
+    else:
+        same = 'no'
+    right = len(rights[values.index(used)])
+    return '| %s | %s | %s to %s, %d right%s | %s | %d | %s |' % (
+        name, used, interval.low, interval.high, interval.right, edge, same, interval.runs, percent(right, total))
+
+
+def part_rights(cells, parameter, value):
+    """
+    Args:
+        cells (list[Cell]):
+        parameter (str): One of the sweeps of coordinates_section().
+        value (int): Its value.
+
+    Returns:
+        frozenset: Indexes in cells of the slots the part is right on with the parameter at the value.
+    """
+    right = []
+    for index, cell in enumerate(cells):
+        if parameter == 'count_digits DOT_MAX_HEIGHT':
+            ok = count_digits(cell.image, dot_max_height=value) == digits_of(cell.expected)
+        elif parameter == 'count_digits DOT_MIN_TOP':
+            ok = count_digits(cell.image, dot_min_top=value) == digits_of(cell.expected)
+        elif parameter == 'is_occupied OCCUPIED_PIXELS':
+            ok = is_occupied(cell.image, pixels=value) == (cell.expected > 0)
+        elif parameter == 'is_occupied OCCUPIED_COLUMNS':
+            ok = is_occupied(cell.image, columns=value) == (cell.expected > 0)
+        else:
+            raise ValueError('Unknown parameter: %s' % parameter)
+        if ok:
+            right.append(index)
+    return frozenset(right)
+
+
+def second_pass_rights(cells, margin):
+    """
+    Returns:
+        frozenset: Indexes in cells of the occupied slots read_second_at_digits() reads right with the margin.
+    """
+    reader = get_reader()
+    right = []
+    indexes = OrderedDict()
+    for index, cell in enumerate(cells):
+        indexes.setdefault(cell.group, []).append(index)
+    for group in indexes.values():
+        results = read_second_at_digits(reader, [cells[index].image for index in group], margin=margin)
+        for index, (_, level) in zip(group, results):
+            if cells[index].expected > 0 and level == cells[index].expected:
+                right.append(index)
+    return frozenset(right)
+
+
+DOCK_WIDTHS = list(range(50, 63))
+
+
+def coordinates_section(tuning, dock):
+    """
+    Args:
+        tuning (list[Cell]): The tuning set, the only slots the sidebar coordinates are swept on.
+        dock (list[Cell]): The dock cards as the runs cropped them, 62 px, held out.
+    """
+    lines = ['## Coordinates, #36', '',
+             'Each coordinate and count of the detection parts swept alone, the others as they are, '
+             'on the %d slots of the tuning set. Columns as in "Thresholds, #34". '
+             'A part is right as there; the crop margin of the second pass of `digit_count_crop` is right '
+             'on an occupied slot it reads the level of.' % len(tuning), '',
+             '| parameter | value used | stable interval | same slots | runs at that count '
+             '| right at the value |', '| --- | --- | --- | --- | --- | --- |']
+
+    sweeps = [
+        ('count_digits DOT_MAX_HEIGHT', DOT_MAX_HEIGHT, list(range(1, 13))),
+        ('count_digits DOT_MIN_TOP', DOT_MIN_TOP, list(range(0, 17))),
+        ('is_occupied OCCUPIED_PIXELS', OCCUPIED_PIXELS, list(range(1, 101))),
+        ('is_occupied OCCUPIED_COLUMNS', OCCUPIED_COLUMNS, list(range(1, 41))),
+    ]
+    for name, used, values in sweeps:
+        rights = [part_rights(tuning, name, value) for value in values]
+        lines.append(interval_row(name, used, values, rights, len(tuning)))
+    margins = list(range(0, 7))
+    occupied = sum(cell.expected > 0 for cell in tuning)
+    lines.append(interval_row('second pass CROP_MARGIN, occupied slots', CROP_MARGIN, margins,
+                              [second_pass_rights(tuning, margin) for margin in margins], occupied))
+
+    lines += ['', 'The sidebar grid itself, `Level._lv_grid()`, 1 px off: see the shifts in "Perturbations, #36".']
+    if not dock:
+        lines += ['', 'Dock crop width: no dock data, add `--dock`.']
+        return lines
+    rights = []
+    for width in DOCK_WIDTHS:
+        narrowed = narrow_dock(dock, width)
+        records = []
+        for group in groups_of(narrowed).values():
+            records += list(zip(group, run_scheme(TEXT_FALLBACK, [cell.image for cell in group])))
+        rights.append(frozenset(index for index, (cell, record) in enumerate(records)
+                                if record.value == cell.expected))
+    lines += ['', 'Dock crop width, `DOCK_LEVEL_WIDTH`, by the final level of `%s` on the %d dock cards. '
+              'Held-out data: the dock has no tuning set, and #35 set the width on these very cards '
+              'before the split; until the #31 dock comes in, no dock card is unseen.' % (TEXT_FALLBACK, len(dock)),
+              '', '| parameter | value used | stable interval | same slots | runs at that count '
+              '| right at the value |', '| --- | --- | --- | --- | --- | --- |',
+              interval_row('dock DOCK_LEVEL_WIDTH', DOCK_LEVEL_WIDTH, DOCK_WIDTHS, rights, len(dock))]
+    return lines
+
+
+def errors_of(results):
+    """
+    Returns:
+        OrderedDict: Key one of NAMES, value (wrong levels, zeros) over every slot.
+    """
+    errors = OrderedDict()
+    for name, records in results.items():
+        wrong = zero = 0
+        for cell, record in records:
+            result = outcome(cell.expected, record.value)
+            if result == WRONG_LEVEL:
+                wrong += 1
+            elif result == ZERO:
+                zero += 1
+        errors[name] = (wrong, zero)
+    return errors
+
+
+def perturbation_section(results, perturbed):
+    """
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        perturbed (OrderedDict): Key a Perturbation, value the output of run_all() on the perturbed slots.
+    """
+    base = errors_of(results)
+    errors = OrderedDict((perturbation, errors_of(rows)) for perturbation, rows in perturbed.items())
+    lines = ['## Perturbations, #36', '',
+             'Every slot perturbed and read again with every reading, `perturb.py`. Each cell: wrong levels / zeros '
+             'over all %d slots; 0 is the slots as they are. '
+             'Brightness adds the delta to every channel of every pixel. '
+             'A shift moves the crop 1 px, the row or column moved in repeating the edge: the runs saved crops only. '
+             'The background puts the text of each occupied sidebar slot on the empty sidebar slot '
+             'of another screenshot, seed %d; empty slots and dock cards stay as they are.'
+             % (len(results['whole']), SEED)]
+    tables = OrderedDict()
+    tables['Brightness'] = (BRIGHTNESS,)
+    tables['Shift'] = (SHIFT_X, SHIFT_Y)
+    tables['Background'] = (BACKGROUND,)
+    for title, kinds in tables.items():
+        chosen = [perturbation for perturbation in errors if perturbation.kind in kinds]
+        if not chosen:
+            continue
+        darker = [perturbation for perturbation in chosen
+                  if perturbation.kind == BRIGHTNESS and perturbation.magnitude < 0]
+        rest = [perturbation for perturbation in chosen if perturbation not in darker]
+        # Darker from the largest delta, so the columns run from -90 to +90
+        columns = [(perturbation.name, errors[perturbation]) for perturbation in darker[::-1]]
+        columns.append(('0', base))
+        columns += [(perturbation.name, errors[perturbation]) for perturbation in rest]
+        lines += ['', '%s:' % title, '',
+                  '| reading | ' + ' | '.join(name for name, _ in columns) + ' |',
+                  '| --- |' + ' --- |' * len(columns)]
+        for name in results:
+            lines.append('| %s | %s |' % (name, ' | '.join('%d / %d' % column[name] for _, column in columns)))
+    return lines
+
+
+def failures_section(results, perturbed):
+    """
+    The known failures: the magnitude each reading starts to fail at, and the new wrong levels of the schemes.
+    """
+    base = errors_of(results)
+    errors = OrderedDict((perturbation, errors_of(rows)) for perturbation, rows in perturbed.items())
+    darker = [p for p in errors if p.kind == BRIGHTNESS and p.magnitude < 0]
+    brighter = [p for p in errors if p.kind == BRIGHTNESS and p.magnitude > 0]
+    others = [p for p in errors if p.kind != BRIGHTNESS]
+    lines = ['## Known failures, #36', '',
+             'Brightness: the smallest delta with more wrong levels, or more zeros, than the slots as they are; '
+             '`-` if none up to %s. Shifts and background: each that adds wrong levels or zeros, '
+             'as +wrong levels / +zeros.' % ', '.join(p.name for p in darker[-1:] + brighter[-1:]), '',
+             '| reading | darker, wrong level from | darker, zero from | brighter, wrong level from '
+             '| brighter, zero from | shifts and background |', '| --- | --- | --- | --- | --- | --- |']
+
+    def start(chosen, name, which):
+        found = onset([(p.magnitude, errors[p][name][which]) for p in chosen], base[name][which])
+        if found is None:
+            return '-'
+        return '%+d' % found
+
+    for name in results:
+        added = []
+        for p in others:
+            wrong = errors[p][name][0] - base[name][0]
+            zero = errors[p][name][1] - base[name][1]
+            if wrong > 0 or zero > 0:
+                added.append('%s +%d / +%d' % (p.name, max(wrong, 0), max(zero, 0)))
+        lines.append('| %s | %s | %s | %s | %s | %s |' % (
+            name, start(darker, name, 0), start(darker, name, 1), start(brighter, name, 0), start(brighter, name, 1),
+            ', '.join(added) or '-'))
+
+    lines += ['', '### New wrong levels of the schemes', '',
+              'For `master`, `whole`, `%s` and `%s`: the slots each perturbation gives a wrong level '
+              'that the slots as they are do not, grouped as in "Slots each reading got wrong"; '
+              'at most %d kinds each.' % (TEXT_FALLBACK, NO_DASH, MAX_KINDS)]
+    for name in ('master', 'whole', TEXT_FALLBACK, NO_DASH):
+        before = set(id(cell) for cell, record in results[name] if outcome(cell.expected, record.value) == WRONG_LEVEL)
+        # Perturbed copies are new cells in the order of the slots: match them by position
+        order = [id(cell) for cell, _ in results[name]]
+        for perturbation, rows in perturbed.items():
+            new = [(cell, record) for position, (cell, record) in enumerate(rows[name])
+                   if outcome(cell.expected, record.value) == WRONG_LEVEL and order[position] not in before]
+            if not new:
+                continue
+            summary = summarize_wrong(new, checked=name in CHECKED)
+            lines += ['', '`%s`, %s %s, %d slots:' % (name, perturbation.kind, perturbation.name, len(new))]
+            lines += summary[:MAX_KINDS]
+            if len(summary) > MAX_KINDS:
+                lines.append('- and %d more kinds' % (len(summary) - MAX_KINDS))
+    return lines
+
+
+MAX_KINDS = 8
+# Deltas of the sweep of named_sweep_section(), by steps of 1
+NAMED_DELTAS = list(range(-100, 101))
+
+
+def named_sweep_section(cells):
+    """
+    The slots of "Slots the fixed thresholds get wrong or barely right", at each width of the dock,
+    brightened by every delta of NAMED_DELTAS: count_digits() at 165, the whole reading,
+    and digit_count_crop_text_fallback and its no-dash check, neighbouring deltas with the same outputs merged.
+    """
+    reader = get_reader()
+    named = named_slots(cells)
+    sets = OrderedDict()
+    sets[EMPTY_READ_AS_1_SLOTS] = named[EMPTY_READ_AS_1_SLOTS]
+    for kind in OrderedDict.fromkeys(cell.kind for cell in cells if cell.kind.startswith('dock')):
+        sets['%s, %s' % (DARK_104_CARDS, kind)] = [
+            cell for cell in dock_cards(cells, (DARK_104_CARD,)) if cell.kind == kind]
+    sets[BRIGHT_EMPTY_SLOTS] = named[BRIGHT_EMPTY_SLOTS]
+    lines = ['### Named slots by brightness, steps of 1', '',
+             'Each delta from %d to %+d added to every pixel. Each cell: the outputs and how many slots gave each. '
+             'Schemes: `passed` `o` in one pass, `x` read again; '
+             'then the second pass, `?` no digit, `-` not read again; '
+             'then the level.' % (NAMED_DELTAS[0], NAMED_DELTAS[-1]), '',
+             '| slots | delta | count_digits | whole reading | %s | %s |' % (TEXT_FALLBACK, NO_DASH),
+             '| --- | --- | --- | --- | --- | --- |']
+
+    def scheme_outputs(records):
+        return '%s; %s; %s' % (
+            count_outputs(['o' if record.passed else 'x' for record in records]),
+            count_outputs(['-' if record.second is None else repr(record.second) for record in records]),
+            count_outputs([record.value for record in records]))
+
+    for label, chosen in sets.items():
+        if not chosen:
+            lines.append('| %s | not in the data | | | | |' % label)
+            continue
+        correct = ', '.join('Lv.%d' % level if level else 'empty'
+                            for level in sorted(set(cell.expected for cell in chosen)))
+        rows = []
+        for delta in NAMED_DELTAS:
+            images = [brighten(cell.image, delta) for cell in chosen]
+            row = (count_outputs([count_digits(image) for image in images]),
+                   count_outputs([repr(raw) for raw in read_whole(reader, images)]),
+                   scheme_outputs(run_scheme(TEXT_FALLBACK, images)),
+                   scheme_outputs(run_scheme(NO_DASH, images)))
+            rows.append((delta, ' | '.join(row)))
+        for low, high, output in merge_runs(rows):
+            if low == high:
+                span = '%+d' % low
+            else:
+                span = '%+d to %+d' % (low, high)
+            lines.append('| %s, %d, %s | %s | %s |' % (label, len(chosen), correct, span, output))
+    return lines
+
+
+# Perturbations the fixed thresholds are swept again on, by name
+RESWEPT = ('-60', '-30', '+30', '+60', 'x-1', 'x+1', 'y-1', 'y+1', 'swapped')
+
+
+def resweep_section(perturbed_tuning):
+    """
+    Args:
+        perturbed_tuning (OrderedDict): Key a Perturbation, value the tuning set perturbed.
+    """
+    lines = ['### Fixed thresholds swept again on the perturbed tuning set', '',
+             'As "Thresholds, #34", on the tuning set perturbed; is 165 / 160 still in the stable interval.', '',
+             '| part | perturbation | stable interval | value used inside | right at the value |',
+             '| --- | --- | --- | --- | --- |']
+    for part in PARTS:
+        threshold = part_threshold(part, FIXED)
+        for perturbation, cells in perturbed_tuning.items():
+            if perturbation.name not in RESWEPT:
+                continue
+            rights = sweep(cells, part, threshold)
+            interval = stable_interval([(value, len(right)) for value, right in rights])
+            if interval.low <= threshold.value <= interval.high:
+                inside = 'yes'
+            else:
+                inside = 'no'
+            lines.append('| %s | %s %s | %s to %s, %d right | %s | %s |' % (
+                part, perturbation.kind, perturbation.name, interval.low, interval.high, interval.right, inside,
+                percent(len(dict(rights)[threshold.value]), len(cells))))
+    return lines
+
+
+def split_line(cells):
+    """
+    Returns:
+        str: The slots of each part of the data split.
+    """
+    parts = []
+    for name in (TUNING, HELD_OUT):
+        chosen = [cell for cell in cells if split_of(cell) == name]
+        sources = list(OrderedDict.fromkeys(cell.source for cell in chosen))
+        parts.append('%s %d (%s)' % (name, len(chosen), ', '.join(sources) or 'none'))
+    return 'Split: %s. Thresholds and coordinates are swept on the tuning set alone.' % '; '.join(parts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
-    parser.add_argument('--repeat', type=int, default=20, help='Times to read every screenshot for the timing')
+    parser.add_argument('--repeat', type=int, default=20,
+                        help='Times to read every screenshot for the timing, 0 not to time')
     parser.add_argument('--build-templates', action='store_true',
                         help='Cut the digit templates from the 25 screenshots before evaluating')
     parser.add_argument('--output', help='Also write the report to this file')
@@ -821,12 +1171,14 @@ def main():
                         help='Add the #29 sidebar runs, every slot saved, as a source of their own')
     parser.add_argument('--dock', action='store_true',
                         help='Add the dock runs with labelled cards, DOCK_RUNS in dataset.py, at 62 px and at DOCK_LEVEL_WIDTH')
+    parser.add_argument('--perturb', action='store_true',
+                        help='Read every slot again under each perturbation of perturb.py, about 1.5 hours')
     args = parser.parse_args()
 
     if args.build_templates:
         save_templates(build_templates(load_captures()))
     cells = load_cells()
-    tuning = list(cells)
+    dock = []
     if args.held_out:
         cells += load_held_out()
     if args.dock:
@@ -834,6 +1186,7 @@ def main():
         cells += dock + narrow_dock(dock)
     if not cells:
         raise SystemExit('No labelled slots, see module/level_ocr_test/dataset.py')
+    tuning = [cell for cell in cells if split_of(cell) == TUNING]
     sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
     kinds = list(OrderedDict.fromkeys(cell.kind for cell in cells))
 
@@ -846,17 +1199,30 @@ def main():
         if kind != 'sidebar':
             timed[kind] = [group for group in groups_of(cells).values() if group[0].kind == kind]
     timings = OrderedDict()
-    for kind, groups in timed.items():
-        if groups:
-            mean, worst = time_groups(groups, args.repeat)
-            timings[kind] = Timing(len(groups), len(groups[0]), mean, worst)
+    if args.repeat > 0:
+        for kind, groups in timed.items():
+            if groups:
+                mean, worst = time_groups(groups, args.repeat)
+                timings[kind] = Timing(len(groups), len(groups[0]), mean, worst)
     count = ', '.join('%s %d' % (source, sum(cell.source == source for cell in cells)) for source in sources)
     lines = ['# Detection candidates, #28 and #32', '', 'Slots: %s, %d in all, %d of them empty.' % (
-        count, len(cells), sum(cell.expected == 0 for cell in cells)), '']
-    for section in (accuracy_section(results, sources), outcomes_section(results, kinds),
-                    digits_section(results, kinds), timing_section(timings), wrong_section(results),
-                    parts_section(cells), checks_section(results), winner_section(results, timings),
-                    thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results, kinds)):
+        count, len(cells), sum(cell.expected == 0 for cell in cells)), '', split_line(cells), '']
+    sections = [accuracy_section(results, sources), outcomes_section(results, kinds),
+                digits_section(results, kinds), timing_section(timings), wrong_section(results),
+                parts_section(cells), checks_section(results), winner_section(results, timings),
+                thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results, kinds),
+                coordinates_section(tuning, dock)]
+    if args.perturb:
+        perturbed = OrderedDict()
+        perturbed_tuning = OrderedDict()
+        for perturbation in perturbations():
+            logger.info('Perturbation: %s %s' % (perturbation.kind, perturbation.name))
+            changed = perturbation.apply(cells)
+            perturbed[perturbation] = run_all(changed)
+            perturbed_tuning[perturbation] = [cell for cell in changed if split_of(cell) == TUNING]
+        sections += [perturbation_section(results, perturbed), failures_section(results, perturbed),
+                     named_sweep_section(cells), resweep_section(perturbed_tuning)]
+    for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)
     # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.
