@@ -305,8 +305,9 @@ def test_no_dash_passes_a_dock_card_read_with_no_dash_in_one_pass(dock):
 
 
 def test_no_dash_still_catches_the_dropped_digit_and_the_empty_slot_read_as_1(cells):
-    # '-25' has 2 digits where count_digits() counts 3; '1' has 1 where it counts 0.
-    # The check of digit_count stops both, as before the '-' was dropped from it.
+    # '-25' has 2 digits where count_digits() counts 3, so the check of digit_count stops it, as before.
+    # '1' was stopped by TwoPassLevelOcr.is_valid() for having no '-'; now it is a level,
+    # and the check of digit_count stops it instead: 1 digit where count_digits() counts 0.
     dropped = find_cell(cells, *DROPPED_DIGIT)
     empty = find_cell(cells, *EMPTY_READ_AS_1)
 

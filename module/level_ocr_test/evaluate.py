@@ -670,7 +670,7 @@ TEXT_FALLBACK = 'digit_count_crop_text_fallback'
 NO_DASH = 'digit_count_crop_text_fallback_no_dash'
 
 
-def no_dash_section(results):
+def no_dash_section(results, kinds):
     """
     The no-dash check of #38 against digit_count_crop_text_fallback: the slots each passes in one pass,
     the slots the check of digit_count has to stop, and every slot the two give different levels.
@@ -680,7 +680,6 @@ def no_dash_section(results):
              '`%s` passes the whole reading with no `-` when `after_process` gives 1 to 125 '
              'with as many digits as `count_digits()` counts; the rest as `%s`.' % (NO_DASH, TEXT_FALLBACK), '',
              '| reading | kind | passed in one pass | of them wrong |', '| --- | --- | --- | --- |']
-    kinds = list(OrderedDict.fromkeys(cell.kind for cell, _ in results['whole']))
     for name, rows in records.items():
         for kind in kinds:
             passed = [(cell, record) for cell, record in rows if cell.kind == kind and record.passed]
@@ -857,7 +856,7 @@ def main():
     for section in (accuracy_section(results, sources), outcomes_section(results, kinds),
                     digits_section(results, kinds), timing_section(timings), wrong_section(results),
                     parts_section(cells), checks_section(results), winner_section(results, timings),
-                    thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results)):
+                    thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results, kinds)):
         lines += section + ['']
     text = '\n'.join(lines)
     # The report goes to stdout as it is, to paste into an issue: logger would prefix every line.

@@ -495,8 +495,9 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
                       The text check keeps out the empty slots read as '1', at GLYPH_WHITE.
         digit_count_crop_text_fallback_no_dash: digit_count_crop_text_fallback, but the whole reading needs no '-'
                       to pass: a level in 1 to 125 as after_process gives it is enough, with the check of digit_count
-                      still on its digits. On the #29 dock at 61 px, 272 of 350 cards are read with no '-',
-                      like '120', and fail TwoPassLevelOcr.is_valid() though right; this passes them in one pass.
+                      still on its digits. On the #29 dock at 61 px, 327 of 350 cards are read right with no '-',
+                      like '120', and fail TwoPassLevelOcr.is_valid(); this passes 272 of them in one pass,
+                      the rest still fail the check of digit_count, like the dark Lv.104.
     The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
     read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
