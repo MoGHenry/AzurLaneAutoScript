@@ -5,7 +5,7 @@ and the crops of the #23 and #24 runs in log/level_ocr_test/. Their correct leve
 """
 import pytest
 
-from module.level_ocr_test.dataset import find_cell, load_cells, load_dock, load_held_out, narrow_dock
+from module.level_ocr_test.dataset import find_cell, load_cells, load_dock_run, load_held_out, narrow_dock
 from module.level_ocr_test.detection import (
     DETECTORS, count_digits, get_reader, is_occupied, read_template, read_whole, run_scheme)
 from module.level_ocr_test.evaluate import (
@@ -114,7 +114,8 @@ DARK_104 = ('20261207_153749 page 5 #1', 6)
 
 @pytest.fixture(scope='module')
 def dock():
-    dock = load_dock()
+    # The #29 dock alone, which the counts below were measured on; the evaluation reports the other runs
+    dock = load_dock_run('20261207_153749')
     if not dock:
         pytest.skip('#29 dock cards are not in log/level_ocr_test/')
     return dock

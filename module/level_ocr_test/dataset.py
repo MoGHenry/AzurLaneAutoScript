@@ -148,8 +148,12 @@ def load_held_out():
 # Dock runs with every card's correct level labelled by hand from its crops, in labels.json beside report.txt:
 # key 'page N', value the 14 levels of the page, the top row of 7 cards first.
 # #29: the ship list not filtered, sorted by level, 5 pages, levels 103 to 125.
+# #31: the ship list not filtered, sorted by level ascending, 5 pages: the ships in fleets first, 70 to 120,
+# then Lv.1, 76 and 80 to 85; the account has no other level under 70. Its crops were cut again after the run,
+# with the JP grid and the page 2 offset fixed, see recrop.txt in the run.
 DOCK_RUNS = {
     '20261207_153749': '#29 dock',
+    '20261208_225710': '#31 dock',
 }
 
 
