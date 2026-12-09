@@ -2,6 +2,9 @@
 
 The screenshots are gitignored: collection/level_ocr_test/dock/page_<n>.png, page 1 as the dock opens,
 page 2 after one scroll, with its cards 48 px lower, checked by eye on the "Lv." text; both sorted descending.
+ascending_2.png is page 2 of the ascending run of #31, all Lv.1, with its cards 100 px lower, checked on the pixels
+of the first card: its band line, "L" and next band are 100 rows below those of page 1. "Lv.1" is right-aligned,
+so its "Lv." is 10 px right of where "Lv.70" has it.
 """
 import os
 
@@ -16,13 +19,14 @@ DOCK = 'collection/level_ocr_test/dock'
 
 
 def load_page(page):
-    path = os.path.join(DOCK, 'page_%d.png' % page)
+    name = page if isinstance(page, str) else 'page_%d' % page
+    path = os.path.join(DOCK, name + '.png')
     if not os.path.exists(path):
         pytest.skip('JP dock screenshots are not in %s' % DOCK)
     return load_image(path)
 
 
-@pytest.mark.parametrize('page, offset', [(1, 0), (2, 48)])
+@pytest.mark.parametrize('page, offset', [(1, 0), (2, 48), ('ascending_2', 100)])
 def test_card_offset_finds_how_far_cards_moved_down(page, offset):
     template = level_template(load_page(1))
 

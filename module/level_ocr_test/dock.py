@@ -42,7 +42,9 @@ SHOTS = 5
 CARD_PITCH = CARD_LEVEL_GRIDS.buttons[7].area[1] - CARD_LEVEL_GRIDS.buttons[0].area[1]
 # Width of "Lv." on the left of a level crop, the same on every card
 TEMPLATE_WIDTH = 24
-# Horizontal tolerance of the template match
+# The template match slides from this far left of a level crop to its right edge. The level is right-aligned,
+# so "Lv." moves right as the level gets shorter: 10 px from "Lv.70" to "Lv.1". Slid only 3 px each way,
+# it found no "Lv." on a page of Lv.1 and put the crops 14 px too low (#31).
 TEMPLATE_SLIDE = 3
 
 
@@ -74,8 +76,8 @@ def card_offset(image, template):
     height = template.shape[0]
     total = np.zeros(CARD_PITCH, dtype=np.float32)
     for button in CARD_LEVEL_GRIDS.buttons:
-        x1, y1, _, _ = button.area
-        strip = luma[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_SLIDE:x1 + TEMPLATE_WIDTH + TEMPLATE_SLIDE]
+        x1, y1, x2, _ = button.area
+        strip = luma[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_SLIDE:x2]
         result = cv2.matchTemplate(strip, template, cv2.TM_CCOEFF_NORMED)
         total += result.max(axis=1)
     return int(total.argmax())
