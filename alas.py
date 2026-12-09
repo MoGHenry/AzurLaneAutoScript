@@ -468,8 +468,8 @@ class AzurLaneAutoScript:
         GameManager(config=self.config, device=self.device, task="GameManager").run()
 
     def level_ocr_test(self):
-        # Run from the GUI's tool list, the task skips loop(), which creates the device and so sets the server.
-        # Create it before the import: module.retire.dock picks CARD_LEVEL_GRIDS by the server as it is imported,
+        # Run from the GUI's tool list, the task is called by run() with skip_first_screenshot=True, outside loop():
+        # nothing has created the device yet, which sets the server. Create it before the import: module.retire.dock picks CARD_LEVEL_GRIDS by the server as it is imported,
         # and otherwise read JP dock cards with the CN grid, 3 px to the right (#31).
         _ = self.device
         from module.level_ocr_test.level_ocr_test import LevelOcrTest

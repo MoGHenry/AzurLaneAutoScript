@@ -18,17 +18,16 @@ from module.retire.dock import DOCK_SORTING
 DOCK = 'collection/level_ocr_test/dock'
 
 
-def load_page(page):
-    name = page if isinstance(page, str) else 'page_%d' % page
+def load_page(name):
     path = os.path.join(DOCK, name + '.png')
     if not os.path.exists(path):
         pytest.skip('JP dock screenshots are not in %s' % DOCK)
     return load_image(path)
 
 
-@pytest.mark.parametrize('page, offset', [(1, 0), (2, 48), ('ascending_2', 100)])
+@pytest.mark.parametrize('page, offset', [('page_1', 0), ('page_2', 48), ('ascending_2', 100)])
 def test_card_offset_finds_how_far_cards_moved_down(page, offset):
-    template = level_template(load_page(1))
+    template = level_template(load_page('page_1'))
 
     assert card_offset(load_page(page), template) == offset
 
@@ -52,7 +51,7 @@ def jp_assets():
     set_server('cn')
 
 
-@pytest.mark.parametrize('page', [1, 2])
+@pytest.mark.parametrize('page', ['page_1', 'page_2'])
 def test_dock_sorting_reads_descending_on_the_ship_list(jp_assets, page):
     # Read before dock_enter() changes the sorting, so that dock_leave() restores it;
     # these screenshots were taken sorted descending

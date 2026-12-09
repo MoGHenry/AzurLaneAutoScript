@@ -237,7 +237,7 @@ def load_cells():
 
 # The data split of #36. Thresholds and coordinates are tuned on TUNING alone, the data of #28, load_cells():
 # the 25 screenshots and the runs of DATA_RUNS. Everything else is HELD_OUT, only reported, never tuned on:
-# the #29 sidebar runs of HELD_OUT_RUNS, every dock run of DOCK_RUNS, the dock runs of #31 when they come,
+# the #29 sidebar runs of HELD_OUT_RUNS, every dock run of DOCK_RUNS, the #31 dock among them,
 # and any run added later.
 TUNING = 'tuning'
 HELD_OUT = 'held-out'

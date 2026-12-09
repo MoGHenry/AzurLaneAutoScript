@@ -948,8 +948,8 @@ def coordinates_section(tuning, dock):
         rights.append(frozenset(index for index, (cell, record) in enumerate(records)
                                 if record.value == cell.expected))
     lines += ['', 'Dock crop width, `DOCK_LEVEL_WIDTH`, by the final level of `%s` on the %d dock cards. '
-              'Held-out data: the dock has no tuning set, and #35 set the width on these very cards '
-              'before the split; until the #31 dock comes in, no dock card is unseen.' % (TEXT_FALLBACK, len(dock)),
+              'Held-out data: the dock has no tuning set, and #35 set the width on the #29 dock '
+              'before the split; the #31 dock is the first unseen.' % (TEXT_FALLBACK, len(dock)),
               ''] + COORDINATES_HEAD + [
               interval_row('dock DOCK_LEVEL_WIDTH', DOCK_LEVEL_WIDTH, DOCK_WIDTHS, rights, len(dock))]
     return lines
