@@ -310,6 +310,37 @@ CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_cr
 TEXT_FALLBACK_SCHEMES = ('digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash')
 
 
+# Conditions a scheme of TEXT_FALLBACK_SCHEMES may fall back to the whole reading on, after a second pass that gave 0.
+# #33 left the choice to #30; the schemes run with FALLBACK_TEXT, fallback_level() gives the others.
+# count_digits() is not 0: glyphs with a '.' left of them, or text it finds no '.' in, None
+FALLBACK_TEXT = 'text'
+# count_digits() counts digits: a '.' with at least one glyph right of it
+FALLBACK_DIGITS = 'digits'
+# is_occupied() finds a ship
+FALLBACK_OCCUPIED = 'occupied'
+FALLBACK_CONDITIONS = (FALLBACK_TEXT, FALLBACK_DIGITS, FALLBACK_OCCUPIED)
+
+
+def fallback_holds(condition, image, detector):
+    """
+    Args:
+        condition (str): One of FALLBACK_CONDITIONS.
+        image (np.ndarray): RGB crop of one slot.
+        detector (Detector): One of DETECTORS.
+
+    Returns:
+        bool: True if the slot may take its whole reading after a second pass that gave 0.
+    """
+    if condition == FALLBACK_TEXT:
+        return count_digits(image, detector.glyph) != 0
+    elif condition == FALLBACK_DIGITS:
+        return count_digits(image, detector.glyph) not in (0, None)
+    elif condition == FALLBACK_OCCUPIED:
+        return is_occupied(image, detector.occupied)
+    else:
+        raise ValueError('Unknown fallback condition: %s' % condition)
+
+
 class SchemeRecord:
     def __init__(self, first, passed, second, value, fallback=False):
         """
@@ -564,8 +595,35 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
         elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
                 scheme in TEXT_FALLBACK_SCHEMES and second[1] == 0
-                and count_digits(image, detector.glyph) != 0):
+                and fallback_holds(FALLBACK_TEXT, image, detector)):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
     return records
+
+
+def fallback_level(record, image, condition):
+    """
+    The level a scheme of TEXT_FALLBACK_SCHEMES gives a slot with another fallback condition,
+    from the record of its run with FALLBACK_TEXT: the check and the second pass are the same,
+    so no model call is needed.
+
+    Args:
+        record (SchemeRecord): Of the slot, from run_scheme() with a scheme of TEXT_FALLBACK_SCHEMES
+            and the fixed thresholds.
+        image (np.ndarray): RGB crop of the slot.
+        condition (str): One of FALLBACK_CONDITIONS.
+
+    Returns:
+        int: Level of the slot.
+    """
+    if record.passed:
+        return record.value
+    if record.fallback:
+        # The scheme fell back, so its second pass gave 0
+        second = 0
+    else:
+        second = record.value
+    if second == 0 and fallback_holds(condition, image, FIXED):
+        return get_reader().after_process(record.first)
+    return second

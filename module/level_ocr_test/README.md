@@ -140,6 +140,7 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - 平移：裁图整体左右、上下各移 1 px，移进来的一列或一行复制边缘：运行只存了裁图，没有周围的像素。
   - 换背景：侧边栏每个有船的格子，按最暗通道当透明度（140 以下全是背景，180 以上全是字；数字是淡蓝、淡紫色，最暗通道多在 180~200，起初用 150~230 时数字半透明，整段读把 402 格里 314 格读成 0），把字贴到另一张截图的一个空位裁图上（空位跟这格在数据划分的同一边，调参集的格子不会带上 held-out 的像素），随机种子固定（`SEED`，36），每次跑结果一样。空位和船坞卡片不换。
   - 报告「Perturbations, #36」：每种读法在每档扰动下的错等级数和记 0 数。「Known failures, #36」：逐格跟不扰动时比：不扰动时不是错等级、扰动后是的格子算新错等级，记 0 同样。每种读法变暗、变亮各从多大幅度开始有新错等级或新记 0，平移和换背景各有几格；`master`、`whole`、`digit_count_crop_text_fallback` 和 `_no_dash` 在每档扰动下新错等级和新记 0 的格子。「Named slots by brightness」：读成 `'1'` 的 11 格空位、暗色 Lv.104（62 px 和 61 px）、14 格亮空位，亮度 -100~+100 每 1 一档，每格的 `count_digits()` 和整段读成对列出，再列两个方案的结果，结果相同的相邻幅度合成一行。「Fixed thresholds swept again」：165 / 160 在扰动后的调参集上重扫，看还在不在稳定区间里。
+- 回退条件（#30）：两个回退方案在第二遍记 0 后什么时候改用整段读，#33 留给 #30 定。`detection.py` 的 `FALLBACK_CONDITIONS` 有三种：`text`（`count_digits()` 不是 0，方案现在的写法）、`digits`（不是 0 也不是 None，即找到了 `.` 而且右边有字形）、`occupied`（`is_occupied()` 认为有船）。校验和第二遍都一样，所以 `fallback_level()` 直接从方案的记录重算另外两种条件下的等级，不再调模型。报告最后一节「Fallback condition, #30」：每种条件下两个方案按类别的错等级 / 记 0，三种条件等级不同的格子（按来源、正确等级、读数、两个部件的输出归类）；加了 `--perturb` 时再列每档扰动下的错等级 / 记 0 和等级不同的格子。
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \

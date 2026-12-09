@@ -33,6 +33,9 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
        under each perturbation, the known failures, the magnitude each reading starts to fail at,
        the slots of section 9 swept in brightness by steps of 1, and the fixed thresholds swept again
        on the perturbed tuning set.
+   14. The fallback condition of #30: the two text fallback schemes with each of FALLBACK_CONDITIONS of detection.py,
+       wrong levels and zeros by kind, and under each perturbation with --perturb,
+       and the slots the conditions give different levels.
 
 The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
 the #29 sidebar, the dock and every later run are held out, only reported.
@@ -45,9 +48,9 @@ from collections import OrderedDict
 from module.level_ocr_test.dataset import (
     DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock, split_of)
 from module.level_ocr_test.detection import (
-    CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FIXED, OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES,
-    SchemeRecord, build_templates, count_digits, first_digits, get_reader, is_occupied, read_master, read_second,
-    read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
+    CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, OCCUPIED_COLUMNS, OCCUPIED_PIXELS,
+    SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
+    read_master, read_second, read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
     BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
 from module.level_ocr_test.thresholds import stable_interval
@@ -955,6 +958,110 @@ def coordinates_section(tuning, dock):
     return lines
 
 
+def fallback_rows(records, condition):
+    """
+    Args:
+        records (list[tuple[Cell, SchemeRecord]]): Of a scheme of TEXT_FALLBACK_SCHEMES, one value of run_all().
+        condition (str): One of FALLBACK_CONDITIONS.
+
+    Returns:
+        list[tuple[Cell, int]]: Input of tally(), the level of each slot with that fallback condition.
+    """
+    return [(cell, fallback_level(record, cell.image, condition)) for cell, record in records]
+
+
+def fallback_errors(rows):
+    """
+    Args:
+        rows (list[tuple[Cell, int]]): Output of fallback_rows().
+
+    Returns:
+        str: Wrong levels / zeros over the slots.
+    """
+    wrong = sum(outcome(cell.expected, value) == WRONG_LEVEL for cell, value in rows)
+    zero = sum(outcome(cell.expected, value) == ZERO for cell, value in rows)
+    return '%d / %d' % (wrong, zero)
+
+
+def fallback_differences(records):
+    """
+    Args:
+        records (list[tuple[Cell, SchemeRecord]]): As fallback_rows().
+
+    Returns:
+        list[str]: A Markdown line for each kind of slot the conditions give different levels, with an example slot.
+    """
+    # One list of levels for each condition, then one tuple of them for each slot
+    levels = []
+    for condition in FALLBACK_CONDITIONS:
+        levels.append([value for _, value in fallback_rows(records, condition)])
+    kinds = OrderedDict()
+    for (cell, record), values in zip(records, zip(*levels)):
+        if len(set(values)) > 1:
+            key = (cell.source, cell.expected, record.first, record.second, count_digits(cell.image),
+                   is_occupied(cell.image), values)
+            kinds.setdefault(key, []).append(cell)
+    lines = []
+    for (source, expected, first, second, digits, occupied, values), cells in kinds.items():
+        lines.append('- %s, Lv.%s, %d slots: first %r, second %r, count_digits %s, is_occupied %s, gives %s, '
+                     'e.g. %s slot %s' % (
+                         source, expected, len(cells), first, second, digits, occupied,
+                         ', '.join('%s %d' % pair for pair in zip(FALLBACK_CONDITIONS, values)),
+                         cells[0].group, cells[0].slot))
+    return lines
+
+
+def fallback_section(results, kinds, perturbed):
+    """
+    The fallback conditions of #30 on the two text fallback schemes: wrong levels and zeros with each
+    of FALLBACK_CONDITIONS, on the slots as they are by kind and under each perturbation,
+    and the slots the conditions give different levels.
+
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        kinds (list[str]): Kinds of slot in the data.
+        perturbed (OrderedDict): Key a Perturbation, value the output of run_all() on the perturbed slots.
+            Empty without --perturb.
+    """
+    lines = ['## Fallback condition, #30', '',
+             'When may a slot whose second pass gave 0 take its whole reading: `%s` if `count_digits()` is not 0, '
+             'as the schemes run; `%s` if it is neither 0 nor None; `%s` if `is_occupied()` finds a ship. '
+             'Each worked out from the records of the scheme, the check and the second pass being the same. '
+             'Each cell: wrong levels / zeros.' % FALLBACK_CONDITIONS, '',
+             '| reading | condition | ' + ' | '.join(kinds) + ' | all |', '| --- | --- |' + ' --- |' * (len(kinds) + 1)]
+    for name in (TEXT_FALLBACK, NO_DASH):
+        for condition in FALLBACK_CONDITIONS:
+            rows = fallback_rows(results[name], condition)
+            row = [fallback_errors([(cell, value) for cell, value in rows if cell.kind == kind]) for kind in kinds]
+            lines.append('| %s | %s | %s | %s |' % (name, condition, ' | '.join(row), fallback_errors(rows)))
+    for name in (TEXT_FALLBACK, NO_DASH):
+        differences = fallback_differences(results[name])
+        lines += ['', '`%s`, slots the conditions give different levels, as they are: %d kinds.'
+                  % (name, len(differences))] + differences
+    if not perturbed:
+        return lines
+
+    lines += ['', 'Under each perturbation of #36, over all %d slots:' % len(results['whole']), '',
+              '| reading | condition | ' + ' | '.join(
+                  '%s %s' % (perturbation.kind, perturbation.name) for perturbation in perturbed) + ' |',
+              '| --- | --- |' + ' --- |' * len(perturbed)]
+    for name in (TEXT_FALLBACK, NO_DASH):
+        for condition in FALLBACK_CONDITIONS:
+            row = [fallback_errors(fallback_rows(rows[name], condition)) for rows in perturbed.values()]
+            lines.append('| %s | %s | %s |' % (name, condition, ' | '.join(row)))
+    for name in (TEXT_FALLBACK, NO_DASH):
+        for perturbation, rows in perturbed.items():
+            differences = fallback_differences(rows[name])
+            if not differences:
+                continue
+            lines += ['', '`%s`, %s %s, slots the conditions give different levels: %d kinds.'
+                      % (name, perturbation.kind, perturbation.name, len(differences))]
+            lines += differences[:MAX_KINDS]
+            if len(differences) > MAX_KINDS:
+                lines.append('- and %d more kinds' % (len(differences) - MAX_KINDS))
+    return lines
+
+
 def errors_of(results):
     """
     Returns:
@@ -1238,8 +1345,8 @@ def main():
                 parts_section(cells), checks_section(results), winner_section(results, timings),
                 thresholds_section(tuning, cells), crop_section(cells), no_dash_section(results, kinds),
                 coordinates_section(tuning, dock)]
+    perturbed = OrderedDict()
     if args.perturb:
-        perturbed = OrderedDict()
         perturbed_tuning = OrderedDict()
         for perturbation in perturbations():
             logger.info('Perturbation: %s %s' % (perturbation.kind, perturbation.name))
@@ -1249,6 +1356,7 @@ def main():
                 perturbed_tuning[perturbation] = [cell for cell in changed if split_of(cell) == TUNING]
         sections += [perturbation_section(results, perturbed), failures_section(results, perturbed),
                      named_sweep_section(cells), resweep_section(perturbed_tuning)]
+    sections.append(fallback_section(results, kinds, perturbed))
     for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)

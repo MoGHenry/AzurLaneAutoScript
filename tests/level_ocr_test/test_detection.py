@@ -7,7 +7,8 @@ import pytest
 
 from module.level_ocr_test.dataset import find_cell, load_cells, load_dock_run, load_held_out, narrow_dock
 from module.level_ocr_test.detection import (
-    DETECTORS, count_digits, get_reader, is_occupied, read_template, read_whole, run_scheme)
+    DETECTORS, FALLBACK_CONDITIONS, SchemeRecord, count_digits, fallback_level, get_reader, is_occupied, read_template,
+    read_whole, run_scheme)
 from module.level_ocr_test.evaluate import (
     BRIGHT_EMPTY_SLOTS, DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS, digits_of, frame_corner_cards, named_slots)
 
@@ -328,3 +329,36 @@ def test_no_dash_reads_the_dark_104_as_digit_count_crop_text_fallback(dock, grou
 
     assert (record.first, record.passed, record.second, record.value, record.fallback) == (
         '104', False, '', 104, True)
+
+
+# Fallback conditions of #30: the level a text fallback scheme gives a slot under each condition,
+# worked out again from its record by fallback_level().
+
+
+def test_fallback_level_on_the_dark_104_by_condition(dock):
+    # count_digits() counts 1 glyph on it and is_occupied() finds no ship: only 'occupied' leaves it at 0
+    card = find_cell(dock, *DARK_104)
+    record = run_scheme('digit_count_crop_text_fallback', [card.image])[0]
+
+    assert [fallback_level(record, card.image, condition) for condition in FALLBACK_CONDITIONS] == [104, 104, 0]
+
+
+def test_fallback_level_on_an_empty_slot_with_text_but_no_dot_by_condition(named):
+    # count_digits() gives None and is_occupied() finds no ship. These 14 slots are read as '';
+    # the record is made up after 4 other empty slots of #29, which brightened by 60 are read as 'I',
+    # 1 for after_process, with the same outputs of the two parts
+    slot = named[BRIGHT_EMPTY_SLOTS][0]
+    record = SchemeRecord('I', False, '?', 1, fallback=True)
+
+    assert [fallback_level(record, slot.image, condition) for condition in FALLBACK_CONDITIONS] == [1, 0, 0]
+
+
+def test_fallback_level_keeps_a_level_of_the_second_pass_and_of_the_check(cells, dock):
+    dropped = find_cell(cells, *DROPPED_DIGIT)
+    card = find_cell(narrow_dock(dock), *NO_DASH_120)
+    second = run_scheme('digit_count_crop_text_fallback', [dropped.image])[0]
+    passed = run_scheme('digit_count_crop_text_fallback_no_dash', [card.image])[0]
+
+    assert (second.passed, passed.passed) == (False, True)
+    assert [fallback_level(second, dropped.image, condition) for condition in FALLBACK_CONDITIONS] == [125] * 3
+    assert [fallback_level(passed, card.image, condition) for condition in FALLBACK_CONDITIONS] == [120] * 3
