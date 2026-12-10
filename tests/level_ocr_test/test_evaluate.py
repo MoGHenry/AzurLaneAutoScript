@@ -5,7 +5,10 @@ import cv2
 import numpy as np
 
 from module.level_ocr_test.dataset import Cell, load_dock_run, narrow_dock
-from module.level_ocr_test.evaluate import RIGHT, WRONG_LEVEL, ZERO, error_totals, outcome, tally
+from module.level_ocr_test.detection import CHANGED_SCHEMES, NO_DASH, SchemeRecord
+from module.level_ocr_test.evaluate import (
+    CHECKED, RIGHT, WRONG_LEVEL, ZERO, Timing, error_totals, outcome, tally, winner_section,
+)
 
 
 def test_outcome_tells_a_wrong_level_from_a_zero():
@@ -132,3 +135,21 @@ def test_error_totals_sums_wrong_levels_and_zeros_over_the_perturbations_named()
     totals = error_totals(perturbed, ('-15', '+15', 'x-1'))
 
     assert totals == {'chosen': (66, 31), 'changed': (11, 106)}
+
+
+def test_winner_section_leaves_out_the_changed_schemes_of_39():
+    # Every reading right on the one slot, and each changed scheme faster than the chosen one
+    cell = Cell('#24', 'made up', 0, None, 120, kind='sidebar')
+    results = {name: [(cell, SchemeRecord('120', True, None, 120))] for name in CHECKED}
+    mean = {name: 30.0 for name in CHECKED}
+    mean['whole'] = 30.0
+    mean[NO_DASH] = 20.0
+    for name in CHANGED_SCHEMES:
+        mean[name] = 10.0
+    timings = {'sidebar': Timing(1, 1, mean, {})}
+
+    text = '\n'.join(winner_section(results, timings))
+
+    assert text.endswith('ties to the faster: `%s`.' % NO_DASH)
+    for name in CHANGED_SCHEMES:
+        assert name not in text

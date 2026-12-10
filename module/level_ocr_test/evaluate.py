@@ -51,8 +51,8 @@ from collections import OrderedDict
 from module.level_ocr_test.dataset import (
     DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock, split_of)
 from module.level_ocr_test.detection import (
-    CHANGED_SCHEMES, CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, OCCUPIED_COLUMNS,
-    OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
+    CHANGED_SCHEMES, CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, NO_DASH,
+    OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
     read_master, read_second, read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
     BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
@@ -547,6 +547,10 @@ def winner_section(results, timings):
         return ['## Winner', '', 'Not timed, `--repeat 0`: see the report of #38 for the time per group.']
     within = []
     for name in CHECKED:
+        # The schemes of #39 are read beside the scheme they change in changes_section(), whether one
+        # replaces it is not decided here: as they are they tie with it on accuracy and differ in time only
+        if name in CHANGED_SCHEMES:
+            continue
         slow = False
         for timing in timings.values():
             if timing.mean[name] / timing.mean['whole'] > MAX_SLOWDOWN:
@@ -691,7 +695,6 @@ def crop_section(cells):
 
 
 TEXT_FALLBACK = 'digit_count_crop_text_fallback'
-NO_DASH = 'digit_count_crop_text_fallback_no_dash'
 
 
 def no_dash_section(results, kinds):
@@ -1335,7 +1338,10 @@ def changes_section(results, perturbed):
                            in zip(results[NO_DASH], results[name]) if record.value != changed.value]
         cells = ['%d / %d' % base[name]]
         for totals in (likely, every):
-            cells.append('%d / %d' % totals[name] if totals else 'not run')
+            if totals:
+                cells.append('%d / %d' % totals[name])
+            else:
+                cells.append('not run')
         lines.append('| %s | %s | %d |' % (name, ' | '.join(cells), len(different[name])))
     for name, slots in different.items():
         if not slots:

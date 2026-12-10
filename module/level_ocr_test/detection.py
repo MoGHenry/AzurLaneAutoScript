@@ -162,7 +162,7 @@ def count_digits(image, threshold=GLYPH, dot_max_height=DOT_MAX_HEIGHT, dot_min_
 # Refined runs of #39. A glyph as tall as this many rows gives the baseline of the text
 LINE_MIN_HEIGHT = 10
 # The '.' ends this many rows above the baseline at most, and 1 below it: 2 above on the sidebar, 0 on a dock card;
-# the bar of the '4' of the dark Lv.104, which digit_runs() takes as the '.', ends 4 above
+# the bar of the '4' of the dark Lv.104, which digit_runs() takes as the '.', ends 5 above, 4 above 15 darker
 DOT_ABOVE_LINE = 3
 # Rows of a dock card crop, 19 on the sidebar
 DOCK_HEIGHT = 22
@@ -423,7 +423,7 @@ class Changes:
                 like the Lv.76 of the #31 dock read as '6' twice 15 darker.
             fallback (str): One of FALLBACK_TEXT and FALLBACK_DIGITS, on the count of the scheme.
                 FALLBACK_DIGITS for a whole reading taken with no '.' found to count digits from,
-                like the same Lv.76 read as '6' once shifted 1 px up.
+                like another Lv.76 of that dock read as '6' once shifted 1 px up.
         """
         self.refined = refined
         self.suffix = suffix
@@ -443,20 +443,21 @@ CHANGED_SCHEMES = OrderedDict((
 ))
 
 
-def fallback_holds(condition, image, detector):
+def fallback_holds(condition, image, detector, count=count_digits):
     """
     Args:
         condition (str): One of FALLBACK_CONDITIONS.
         image (np.ndarray): RGB crop of one slot.
         detector (Detector): One of DETECTORS.
+        count (callable): count_digits(), or count_refined_digits() for the schemes of #39.
 
     Returns:
         bool: True if the slot may take its whole reading after a second pass that gave 0.
     """
     if condition == FALLBACK_TEXT:
-        return count_digits(image, detector.glyph) != 0
+        return count(image, detector.glyph) != 0
     elif condition == FALLBACK_DIGITS:
-        return count_digits(image, detector.glyph) not in (0, None)
+        return count(image, detector.glyph) not in (0, None)
     elif condition == FALLBACK_OCCUPIED:
         return is_occupied(image, detector.occupied)
     else:
@@ -473,7 +474,8 @@ class SchemeRecord:
                 no '.' for locate_dot(), no digit for the schemes of CROP_SCHEMES.
                 None if the slot was not read again.
             value (int): Level the scheme gives the slot.
-            fallback (bool): True if the scheme gave the slot its whole reading after all, the second pass failing.
+            fallback (bool): True if the scheme gave the slot its whole reading after all: the second pass failing,
+                or being the end of the whole reading with the suffix of Changes.
         """
         self.first = first
         self.passed = passed
@@ -704,8 +706,6 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
         find_runs, count = refined_digit_runs, count_refined_digits
     else:
         find_runs, count = digit_runs, count_digits
-    # Counts a slot may not fall back to its whole reading on, as fallback_holds() has them
-    unread = {FALLBACK_TEXT: (0,), FALLBACK_DIGITS: (0, None)}
     reader = get_reader()
     firsts = read_whole(reader, images)
     if scheme == 'cross_check':
@@ -745,11 +745,12 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
         elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
                 scheme in TEXT_FALLBACK_SCHEMES and second[1] == 0
-                and count(image, detector.glyph) not in unread[changes.fallback]):
+                and fallback_holds(changes.fallback, image, detector, count)):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
         elif changes.suffix and second[1] > 0 and ends_longer(first, second[0]):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
-        elif changes.veto and second[1] > 0 and len(second[0]) < (count(image, detector.glyph) or 0):
+        elif changes.veto and second[1] > 0 and len(second[0]) < count(image, detector.glyph):
+            # A second pass that gave a level had digits to crop at, so the count is not None
             records.append(SchemeRecord(first, False, second[0], 0))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
