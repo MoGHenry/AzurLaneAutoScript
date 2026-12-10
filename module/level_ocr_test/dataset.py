@@ -224,6 +224,15 @@ def narrow_dock(cells, width=DOCK_LEVEL_WIDTH):
     return narrowed
 
 
+def screenshot_of(cell):
+    """
+    Returns:
+        str: The screenshot the slot was cropped from, the group without the width of narrow_dock():
+            '20261207_153749 page 1 #1' for a card of that group and of '20261207_153749 61px page 1 #1'.
+    """
+    return re.sub(r' \d+px ', ' ', cell.group, count=1)
+
+
 def load_cells():
     """
     Returns:

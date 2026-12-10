@@ -39,6 +39,11 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
    15. The changes of #39: the no-dash scheme and each scheme of CHANGED_SCHEMES of detection.py side by side,
        wrong levels and zeros on the slots as they are, and with --perturb summed over the perturbations
        a screen may show and over all of them, and the slots each change gives another level as they are.
+   16. The dock templates of #40: the no-dash scheme, no_dash_refined_veto and the two schemes that add
+       the templates to it side by side, by source and by digits, and with --perturb under each perturbation,
+       the slots the templates add a wrong level on, and the dark Lv.104.
+       The templates are cut from the dock cards as the runs cropped them, each screenshot read
+       with templates that leave its own glyphs out.
 
 The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
 the #29 sidebar, the dock and every later run are held out, only reported.
@@ -49,11 +54,13 @@ import time
 from collections import OrderedDict
 
 from module.level_ocr_test.dataset import (
-    DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock, split_of)
+    DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock,
+    screenshot_of, split_of)
 from module.level_ocr_test.detection import (
     CHANGED_SCHEMES, CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, NO_DASH,
-    OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
-    read_master, read_second, read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
+    OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_dock_templates, build_templates, count_digits,
+    count_refined_digits, fallback_level, first_digits, get_reader, is_occupied, read_master, read_second,
+    read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
     BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
 from module.level_ocr_test.thresholds import stable_interval
@@ -256,8 +263,13 @@ def scheme_of(name):
         return name, FIXED
 
 
-def run_all(cells):
+def run_all(cells, templates):
     """
+    Args:
+        cells (list[Cell]):
+        templates (DockTemplates): For the schemes of #40. Each group is read with those
+            that leave out the screenshot it is from.
+
     Returns:
         OrderedDict: Key one of NAMES, value a list of (cell, SchemeRecord), in the order of cells.
             The REFERENCES read once with no check, as passed records:
@@ -273,7 +285,9 @@ def run_all(cells):
             results['whole'].append((cell, SchemeRecord(first, True, None, reader.after_process(first))))
         for name in CHECKED:
             scheme, detector = scheme_of(name)
-            results[name] += list(zip(group, run_scheme(scheme, images, detector=detector)))
+            records = run_scheme(scheme, images, detector=detector,
+                                 templates=templates.without(screenshot_of(group[0])))
+            results[name] += list(zip(group, records))
     return results
 
 
@@ -288,12 +302,13 @@ def values_of(records):
     return [(cell, record.value) for cell, record in records]
 
 
-def read_group(name, images, read_all_again=False):
+def read_group(name, images, read_all_again=False, templates=None):
     """
     Args:
         name (str): One of NAMES.
         images (list[np.ndarray]): RGB crops of the slots of one screenshot.
         read_all_again (bool): See run_scheme(). The REFERENCES have no second pass and ignore it.
+        templates (dict[str, np.ndarray] | None): See run_scheme().
     """
     if name == 'master':
         read_master(images)
@@ -301,7 +316,7 @@ def read_group(name, images, read_all_again=False):
         read_whole(get_reader(), images)
     else:
         scheme, detector = scheme_of(name)
-        run_scheme(scheme, images, read_all_again=read_all_again, detector=detector)
+        run_scheme(scheme, images, read_all_again=read_all_again, detector=detector, templates=templates)
 
 
 class Timing:
@@ -319,28 +334,31 @@ class Timing:
         self.worst = worst
 
 
-def time_groups(groups, repeat):
+def time_groups(groups, repeat, templates):
     """
     Args:
         groups (list[list[Cell]]): Groups of slots, all of one kind.
         repeat (int): Times to read every group with each reading.
+        templates (DockTemplates): See run_all(). Averaging the glyphs is not timed:
+            the templates of every group are made before the first reading.
 
     Returns:
         tuple[OrderedDict, OrderedDict]: Mean seconds per group, key one of NAMES,
             and the worst case, every slot through the second pass, key one of CHECKED.
     """
     images = [[cell.image for cell in group] for group in groups]
+    chosen = [templates.without(screenshot_of(group[0])) for group in groups]
     runs = [(name, False) for name in NAMES] + [(name, True) for name in CHECKED]
     # Warm up the model and the templates, the first calls are several times slower
     for name, read_all_again in runs:
-        read_group(name, images[0], read_all_again)
+        read_group(name, images[0], read_all_again, chosen[0])
     costs = OrderedDict((run, 0.) for run in runs)
     # Readings take turns on each group, so a slower moment of the machine falls on all of them
     for _ in range(repeat):
-        for group in images:
+        for group, group_templates in zip(images, chosen):
             for name, read_all_again in runs:
                 start = time.perf_counter()
-                read_group(name, group, read_all_again)
+                read_group(name, group, read_all_again, group_templates)
                 costs[name, read_all_again] += time.perf_counter() - start
     mean = OrderedDict()
     worst = OrderedDict()
@@ -1353,6 +1371,181 @@ def changes_section(results, perturbed):
     return lines
 
 
+# Schemes of #40 and what they are read beside: the chosen scheme, and the scheme the templates are added to
+TEMPLATE_BASE = 'no_dash_refined_veto'
+TEMPLATE_SCHEMES = ('no_dash_refined_veto_template', 'no_dash_refined_veto_template_check')
+TEMPLATE_NAMES = (NO_DASH, TEMPLATE_BASE) + TEMPLATE_SCHEMES
+# Perturbations the dark Lv.104 is listed under, #29: both are in LIKELY
+DARK_104_PERTURBATIONS = ('-15', 'x-1')
+# Digits of a score list shown, the best first
+MAX_SCORES = 3
+
+
+def more_wrong_levels(chosen, rows):
+    """
+    Args:
+        chosen (list[tuple[Cell, SchemeRecord]]): Of the chosen scheme, one value of run_all().
+        rows (list[tuple[Cell, SchemeRecord]]): Of another scheme over the same slots, in the same order.
+
+    Returns:
+        list[tuple[Cell, SchemeRecord, SchemeRecord]]: The slots the other scheme gives a wrong level
+            and the chosen one does not, with the record of the chosen scheme, then of the other.
+    """
+    more = []
+    for (cell, record), (_, other) in zip(chosen, rows):
+        if outcome(cell.expected, other.value) == WRONG_LEVEL \
+                and outcome(cell.expected, record.value) != WRONG_LEVEL:
+            more.append((cell, record, other))
+    return more
+
+
+def card_of(cell):
+    """
+    Returns:
+        str: The card or slot over its screenshots, like '20261208_225710 61px page 3 slot 0'.
+    """
+    return '%s slot %d' % (re.sub(r' #\d+$', '', cell.group), cell.slot)
+
+
+def template_text(record):
+    """
+    Returns:
+        str: What the templates read on the slot, 'not matched' if the scheme did not use them on it.
+    """
+    if record.template is None:
+        return 'not matched'
+    return repr(record.template.text)
+
+
+def template_scores(record):
+    """
+    Returns:
+        str: The best MAX_SCORES digits of each run the templates matched, like '4 0.71, 7 0.69, 1 0.40; ...'.
+    """
+    if record.template is None:
+        return '-'
+    runs = []
+    for scores in record.template.scores:
+        runs.append(', '.join('%s %.2f' % (digit, score) for digit, score in list(scores.items())[:MAX_SCORES]))
+    return '; '.join(runs) or '-'
+
+
+def outcome_counts(rows):
+    """
+    Returns:
+        str: 'right / wrong levels / zeros' of the rows.
+    """
+    counts = OrderedDict((name, 0) for name in OUTCOMES)
+    for cell, record in rows:
+        counts[outcome(cell.expected, record.value)] += 1
+    return ' / '.join(str(count) for count in counts.values())
+
+
+def templates_section(results, perturbed, templates):
+    """
+    The schemes of #40 beside the chosen scheme and the scheme they add the templates to.
+
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        perturbed (OrderedDict): Key a Perturbation, value the output of run_all() on the perturbed slots.
+            Empty without --perturb.
+        templates (DockTemplates): The templates the schemes ran with.
+    """
+    cells = [cell for cell, _ in results[NO_DASH]]
+    glyphs = ', '.join('`%s` %d' % (digit, templates.count(digit)) for digit in '0123456789')
+    lines = ['## Dock templates, #40', '',
+             '`%s`, the chosen scheme, `%s`, and the two schemes that add the dock templates to it: '
+             '`%s` takes the level of the templates for a dock card left at 0, if they read as many digits '
+             'as counted; `%s` also gives 0 for a level the templates read otherwise. Sidebar slots are read '
+             'as `%s` reads them.' % (NO_DASH, TEMPLATE_BASE, TEMPLATE_SCHEMES[0], TEMPLATE_SCHEMES[1],
+                                      TEMPLATE_BASE), '',
+             'Templates: the average grey glyph of each digit, cut with `refined_digit_runs()` from the dock cards '
+             'as the runs cropped them, 62 px, not perturbed. Glyphs: %s. A screenshot is read with templates '
+             'that leave out its own glyphs, at both widths and under every perturbation. The other screenshots '
+             'of the same page still have the same cards in them, so the templates have seen each card: '
+             'the numbers are optimistic.' % glyphs]
+    for by, title in (('source', 'By source'), ('digits', 'By digits of the correct level')):
+        labels = list(OrderedDict.fromkeys(split_label(cell, by) for cell in cells))
+        if by == 'digits':
+            labels = [label for label in DIGIT_LABELS if label in labels]
+        lines += ['', '%s, the slots as they are, right / wrong levels / zeros:' % title, '',
+                  '| %s | slots | %s |' % (by, ' | '.join(TEMPLATE_NAMES)),
+                  '| --- | --- |' + ' --- |' * len(TEMPLATE_NAMES)]
+        for label in labels + ['all']:
+            counts = []
+            total = 0
+            for name in TEMPLATE_NAMES:
+                rows = [(cell, record) for cell, record in results[name]
+                        if label == 'all' or split_label(cell, by) == label]
+                total = len(rows)
+                counts.append(outcome_counts(rows))
+            lines.append('| %s | %d | %s |' % (label, total, ' | '.join(counts)))
+    if not perturbed:
+        lines += ['', 'Perturbations: not run, `--perturb`.']
+        return lines
+
+    errors = OrderedDict((perturbation.name, errors_of(rows)) for perturbation, rows in perturbed.items())
+    likely = error_totals(errors, LIKELY)
+    every = error_totals(errors, tuple(errors))
+    lines += ['', 'Under each perturbation, wrong levels / zeros over all %d slots. Likely: summed over %s. '
+              'All: over the %d run.' % (len(cells), ', '.join(LIKELY), len(errors)), '',
+              '| perturbation | %s |' % ' | '.join(TEMPLATE_NAMES), '| --- |' + ' --- |' * len(TEMPLATE_NAMES)]
+    for title, counts in list(errors.items()) + [('likely', likely), ('all', every)]:
+        if counts:
+            lines.append('| %s | %s |' % (title, ' | '.join('%d / %d' % counts[name] for name in TEMPLATE_NAMES)))
+
+    lines += ['', '### Wrong levels the templates add', '',
+              'Slots a template scheme gives a wrong level and `%s` does not, as they are and under each perturbation. '
+              'Each kind: what `%s` gives, what the templates read with the best %d scores of each digit, '
+              'and the cards.' % (NO_DASH, NO_DASH, MAX_SCORES)]
+    runs = [('0', results)] + [(perturbation.name, rows) for perturbation, rows in perturbed.items()]
+    for name in TEMPLATE_SCHEMES:
+        lines += ['', '`%s`:' % name, '']
+        found = False
+        for title, rows in runs:
+            more = more_wrong_levels(rows[NO_DASH], rows[name])
+            if not more:
+                continue
+            found = True
+            lines.append('- %s: %d slots' % (title, len(more)))
+            kinds = OrderedDict()
+            for cell, chosen, record in more:
+                key = (cell.source, cell.expected, chosen.value, record.first, record.second,
+                       template_text(record), record.value)
+                kinds.setdefault(key, []).append((cell, record))
+            for (source, expected, before, first, second, text, value), slots in kinds.items():
+                cards = list(OrderedDict.fromkeys(card_of(cell) for cell, _ in slots))
+                lines.append(
+                    '  - %s, Lv.%d, %d slots: first %r, second %r, templates %s, gives %d, `%s` %d; scores %s; '
+                    'cards: %s' % (source, expected, len(slots), first, second, text, value, NO_DASH, before,
+                                   template_scores(slots[0][1]), ', '.join(cards)))
+        if not found:
+            lines.append('- none')
+
+    lines += ['', '### %s' % DARK_104_CARDS, '',
+              'At each crop width, 5 screenshots: the whole reading, the second pass and the level of each scheme, '
+              'with `count_refined_digits()` and what the templates read.', '',
+              '| perturbation | width | reading | first | second | count | templates | level |',
+              '| --- | --- | --- | --- | --- | --- | --- | --- |']
+    for title, rows in runs:
+        if title != '0' and title not in DARK_104_PERTURBATIONS:
+            continue
+        for kind in OrderedDict.fromkeys(cell.kind for cell in cells if cell.kind.startswith('dock')):
+            for name in TEMPLATE_NAMES:
+                chosen = [(cell, record) for cell, record in rows[name]
+                          if cell.kind == kind and dock_29_card(cell) == DARK_104_CARD]
+                if not chosen:
+                    continue
+                lines.append('| %s | %s | %s | %s | %s | %s | %s | %s |' % (
+                    title, kind, name,
+                    count_outputs([repr(record.first) for _, record in chosen]),
+                    count_outputs([repr(record.second) for _, record in chosen]),
+                    count_outputs([count_refined_digits(cell.image) for cell, _ in chosen]),
+                    count_outputs([template_text(record) for _, record in chosen]),
+                    count_outputs([record.value for _, record in chosen])))
+    return lines
+
+
 def split_line(cells):
     """
     Returns:
@@ -1384,11 +1577,15 @@ def main():
     if args.build_templates:
         save_templates(build_templates(load_captures()))
     cells = load_cells()
-    dock = []
     if args.held_out:
         cells += load_held_out()
+    # The templates of #40 are cut from the dock cards whether the cards are read or not.
+    # With no card there is no template, and the schemes of #40 read as the scheme they change
+    cards = load_dock()
+    templates = build_dock_templates(cards)
+    dock = []
     if args.dock:
-        dock = load_dock()
+        dock = cards
         cells += dock + narrow_dock(dock)
     if not cells:
         raise SystemExit('No labelled slots, see module/level_ocr_test/dataset.py')
@@ -1396,7 +1593,7 @@ def main():
     sources = list(OrderedDict.fromkeys(cell.source for cell in cells))
     kinds = list(OrderedDict.fromkeys(cell.kind for cell in cells))
 
-    results = run_all(cells)
+    results = run_all(cells, templates)
     # The sidebar is timed on the 25 screenshots only: the runs saved the crops some reading got wrong
     # before 1825a074d, so their groups are not always 6 slots.
     timed = OrderedDict()
@@ -1408,7 +1605,7 @@ def main():
     if args.repeat > 0:
         for kind, groups in timed.items():
             if groups:
-                mean, worst = time_groups(groups, args.repeat)
+                mean, worst = time_groups(groups, args.repeat, templates)
                 timings[kind] = Timing(len(groups), len(groups[0]), mean, worst)
     count = ', '.join('%s %d' % (source, sum(cell.source == source for cell in cells)) for source in sources)
     lines = ['# Detection candidates, #28 and #32', '', 'Slots: %s, %d in all, %d of them empty.' % (
@@ -1424,13 +1621,14 @@ def main():
         for perturbation in perturbations():
             logger.info('Perturbation: %s %s' % (perturbation.kind, perturbation.name))
             changed = perturbation.apply(cells)
-            perturbed[perturbation] = run_all(changed)
+            perturbed[perturbation] = run_all(changed, templates)
             if perturbation.name in RESWEPT:
                 perturbed_tuning[perturbation] = [cell for cell in changed if split_of(cell) == TUNING]
         sections += [perturbation_section(results, perturbed), failures_section(results, perturbed),
                      named_sweep_section(cells), resweep_section(perturbed_tuning)]
     sections.append(fallback_section(results, kinds, perturbed))
     sections.append(changes_section(results, perturbed))
+    sections.append(templates_section(results, perturbed, templates))
     for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)

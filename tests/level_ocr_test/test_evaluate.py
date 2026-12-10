@@ -7,7 +7,7 @@ import numpy as np
 from module.level_ocr_test.dataset import Cell, load_dock_run, narrow_dock
 from module.level_ocr_test.detection import CHANGED_SCHEMES, NO_DASH, SchemeRecord
 from module.level_ocr_test.evaluate import (
-    CHECKED, RIGHT, WRONG_LEVEL, ZERO, Timing, error_totals, outcome, tally, winner_section,
+    CHECKED, RIGHT, WRONG_LEVEL, ZERO, Timing, error_totals, more_wrong_levels, outcome, tally, winner_section,
 )
 
 
@@ -153,3 +153,16 @@ def test_winner_section_leaves_out_the_changed_schemes_of_39():
     assert text.endswith('ties to the faster: `%s`.' % NO_DASH)
     for name in CHANGED_SCHEMES:
         assert name not in text
+
+
+def test_more_wrong_levels_are_the_slots_a_scheme_gets_a_wrong_level_on_and_the_chosen_one_does_not():
+    cells = [Cell('#31 dock', 'made up', slot, None, 76, kind='dock') for slot in range(4)]
+
+    def rows(values):
+        return [(cell, SchemeRecord('6', False, '6', value)) for cell, value in zip(cells, values)]
+
+    # Slot 0: both wrong. Slot 1: a wrong level where the chosen one gives 0. Slot 2: where it is right.
+    # Slot 3: 0 where the chosen one is wrong, which is not a wrong level.
+    more = more_wrong_levels(rows([6, 0, 76, 6]), rows([6, 41, 81, 0]))
+
+    assert [(cell.slot, chosen.value, record.value) for cell, chosen, record in more] == [(1, 0, 41), (2, 76, 81)]

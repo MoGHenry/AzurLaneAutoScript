@@ -22,6 +22,7 @@ import cv2
 import numpy as np
 
 from module.base.utils import rgb2luma
+from module.level_ocr_test.dataset import screenshot_of
 from module.level_ocr_test.readings import MasterLevelOcr, TwoPassLevelOcr, is_level, revise
 from module.level_ocr_test.thresholds import ClampedOtsuThreshold, FixedThreshold, OtsuThreshold, RelativeThreshold
 from module.logger import logger
@@ -248,14 +249,16 @@ TEMPLATE_FOLDER = './module/level_ocr_test/digit_templates'
 TEMPLATE_WIDTH = 9
 
 
-def glyph_canvas(image, run):
+def glyph_canvas(image, run, width=TEMPLATE_WIDTH):
     """
     Args:
         image (np.ndarray): RGB crop of one slot.
         run (tuple[int, int, int, int]): One digit of digit_runs().
+        width (int): Columns of the canvas, TEMPLATE_WIDTH but for the dock templates of #40.
 
     Returns:
-        np.ndarray: float32, 17 rows by TEMPLATE_WIDTH, the glyph centred,
+        np.ndarray: float32, the rows of the slot but its top and bottom one, 17 on the sidebar, by width,
+            the glyph centred,
             scaled to its own darkest and brightest pixel, since the text is dimmer on some ships.
             Cut from darkest_channel(), the same image the glyph was split on, see there why not luma.
     """
@@ -263,10 +266,10 @@ def glyph_canvas(image, run):
     dark = darkest_channel(image)[1:-1, left:right].astype(np.float32)
     low, high = dark.min(), dark.max()
     glyph = (dark - low) / max(high - low, 1)
-    if glyph.shape[1] > TEMPLATE_WIDTH:
-        glyph = cv2.resize(glyph, (TEMPLATE_WIDTH, glyph.shape[0]), interpolation=cv2.INTER_AREA)
-    canvas = np.zeros((glyph.shape[0], TEMPLATE_WIDTH), dtype=np.float32)
-    x = (TEMPLATE_WIDTH - glyph.shape[1]) // 2
+    if glyph.shape[1] > width:
+        glyph = cv2.resize(glyph, (width, glyph.shape[0]), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((glyph.shape[0], width), dtype=np.float32)
+    x = (width - glyph.shape[1]) // 2
     canvas[:, x:x + glyph.shape[1]] = glyph
     return canvas
 
@@ -355,6 +358,189 @@ def read_template(image):
     return ''.join(match_glyph(glyph_canvas(image, run), templates) for run in runs)
 
 
+# Dock templates of #40. Glyphs are placed centred on a canvas this wide, DOCK_DIGIT_WIDTH and a column each side
+DOCK_TEMPLATE_WIDTH = 12
+
+
+def dock_glyph_canvas(image, run):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one dock card.
+        run (tuple[int, int, int, int]): One digit of refined_digit_runs().
+
+    Returns:
+        np.ndarray | None: glyph_canvas() at DOCK_TEMPLATE_WIDTH: grey, not the pixels above GLYPH_WHITE alone.
+            Over the 1400 dock cards as they are, templates of those pixels read 8 crops of a Lv.105 as '195',
+            its '0' open at the top, 0.70 for '9' and 0.68 for '0'; grey ones read them right.
+            None if the run is wider than the canvas, like a '5' joined to the corner of the gold frame,
+            15 columns: squeezed to fit it would be matched as a digit.
+    """
+    left, right, _, _ = run
+    if right - left > DOCK_TEMPLATE_WIDTH:
+        return None
+    return glyph_canvas(image, run, width=DOCK_TEMPLATE_WIDTH)
+
+
+class DockTemplates:
+    def __init__(self, glyphs):
+        """
+        Args:
+            glyphs (list[tuple[str, str, np.ndarray]]): The screenshot a glyph is from, see screenshot_of()
+                of dataset.py, its digit, and its dock_glyph_canvas().
+        """
+        self.glyphs = glyphs
+        self._without = {}
+
+    def count(self, digit):
+        """
+        Returns:
+            int: Glyphs of the digit.
+        """
+        return sum(1 for _, glyph_digit, _ in self.glyphs if glyph_digit == digit)
+
+    def without(self, screenshot):
+        """
+        Args:
+            screenshot (str | None): Screenshot to leave out, so that a card is never read with templates
+                its own glyphs are in. None to leave none out.
+
+        Returns:
+            dict[str, np.ndarray]: Key the digit, value the average of its glyphs from the other screenshots.
+                A digit with glyphs from this screenshot alone has no template.
+        """
+        if screenshot not in self._without:
+            canvases = {}
+            for glyph_screenshot, digit, canvas in self.glyphs:
+                if glyph_screenshot != screenshot:
+                    canvases.setdefault(digit, []).append(canvas)
+            self._without[screenshot] = {
+                digit: np.mean(chosen, axis=0) for digit, chosen in sorted(canvases.items())}
+        return self._without[screenshot]
+
+
+def build_dock_templates(cells):
+    """
+    Args:
+        cells (list[Cell]): Labelled dock cards as the runs cropped them, load_dock() of dataset.py.
+
+    Returns:
+        DockTemplates: The glyphs of the cards whose digits refined_digit_runs() splits right.
+    """
+    glyphs = []
+    for cell in cells:
+        runs = refined_digit_runs(cell.image)
+        text = str(cell.expected)
+        if cell.expected == 0 or runs is None or len(runs) != len(text):
+            continue
+        for digit, run in zip(text, runs):
+            canvas = dock_glyph_canvas(cell.image, run)
+            if canvas is not None:
+                glyphs.append((screenshot_of(cell), digit, canvas))
+    return DockTemplates(glyphs)
+
+
+def match_dock_glyph(canvas, templates):
+    """
+    Args:
+        canvas (np.ndarray): Output of dock_glyph_canvas().
+        templates (dict[str, np.ndarray]): Output of DockTemplates.without().
+
+    Returns:
+        OrderedDict: Key the digit, value its score: the normalised correlation of the glyph and the template,
+            the best with the glyph moved up to 1 px each way. The best digit first.
+    """
+    canvas = cv2.copyMakeBorder(canvas, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    scores = {}
+    for digit, template in templates.items():
+        scores[digit] = float(cv2.matchTemplate(canvas, template, cv2.TM_CCOEFF_NORMED).max())
+    matched = OrderedDict()
+    for digit in sorted(scores, key=scores.get, reverse=True):
+        matched[digit] = scores[digit]
+    return matched
+
+
+class TemplateReading:
+    def __init__(self, text, scores):
+        """
+        Args:
+            text (str | None): Digits right of the '.', one per run of refined_digit_runs(),
+                '' for a card without text. None if text but no '.' is found, a run is wider than a template,
+                or there is no template to match.
+            scores (list[OrderedDict]): Output of match_dock_glyph() for each run matched.
+        """
+        self.text = text
+        self.scores = scores
+
+    @property
+    def level(self):
+        """
+        Returns:
+            int: Level read, 0 if none: no text, or digits that are no level in 1 to 125 as written, like '06'.
+        """
+        if not self.text or self.text.startswith('0'):
+            return 0
+        level = int(self.text)
+        if is_level(level):
+            return level
+        else:
+            return 0
+
+    def __repr__(self):
+        return 'TemplateReading(%r)' % self.text
+
+
+def read_dock_template(image, templates, threshold=GLYPH):
+    """
+    Args:
+        image (np.ndarray): RGB crop of one dock card.
+        templates (dict[str, np.ndarray]): Output of DockTemplates.without().
+        threshold (Threshold): See text_mask().
+
+    Returns:
+        TemplateReading:
+    """
+    runs = refined_digit_runs(image, threshold)
+    if runs is None or not templates:
+        return TemplateReading(None, [])
+    text = ''
+    scores = []
+    for run in runs:
+        canvas = dock_glyph_canvas(image, run)
+        if canvas is None:
+            return TemplateReading(None, scores)
+        matched = match_dock_glyph(canvas, templates)
+        scores.append(matched)
+        text += next(iter(matched))
+    return TemplateReading(text, scores)
+
+
+def template_level(value, reading, count, check=False):
+    """
+    Args:
+        value (int): Level a scheme gives a dock card.
+        reading (TemplateReading): Of the card.
+        count (int | None): Output of count_refined_digits() on the card. read_dock_template() matches
+            one digit per run it counts, so in run_scheme() the two differ only if they are given other thresholds.
+        check (bool): True to also give 0 for a level of the scheme the template reads otherwise.
+
+    Returns:
+        int: The level of the scheme if the template read no level. Else, for a card the scheme left at 0,
+            the level of the template if it has as many digits as counted, 0 if not; and for a card
+            the scheme gave a level, that level, or with check 0 if the template read another.
+    """
+    level = reading.level
+    if level == 0:
+        return value
+    if value == 0:
+        if len(reading.text) == count:
+            return level
+        else:
+            return 0
+    if check and level != value:
+        return 0
+    return value
+
+
 class Detector:
     def __init__(self, name, glyph, occupied):
         """
@@ -388,7 +574,8 @@ FIXED = DETECTORS['fixed']
 SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop',
            'digit_count_crop_fallback', 'digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash',
            'no_dash_suffix', 'no_dash_refined', 'no_dash_refined_suffix', 'no_dash_refined_veto',
-           'no_dash_refined_suffix_veto', 'no_dash_refined_veto_digits')
+           'no_dash_refined_suffix_veto', 'no_dash_refined_veto_digits',
+           'no_dash_refined_veto_template', 'no_dash_refined_veto_template_check')
 # Schemes with the check of digit_count and the second pass of digit_count_crop
 CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback',
                 'digit_count_crop_text_fallback_no_dash')
@@ -407,10 +594,18 @@ FALLBACK_OCCUPIED = 'occupied'
 FALLBACK_CONDITIONS = (FALLBACK_TEXT, FALLBACK_DIGITS, FALLBACK_OCCUPIED)
 
 
+# What a scheme of #40 does with read_dock_template() on a dock card, see template_level().
+# The level of the template for a card the scheme leaves at 0
+TEMPLATE_RESCUE = 'rescue'
+# TEMPLATE_RESCUE, and 0 for a level of the scheme the template reads otherwise
+TEMPLATE_CHECK = 'check'
+
+
 class Changes:
-    def __init__(self, refined=False, suffix=False, veto=False, fallback=FALLBACK_TEXT):
+    def __init__(self, refined=False, suffix=False, veto=False, fallback=FALLBACK_TEXT, template=None):
         """
-        Changes of #39 to digit_count_crop_text_fallback_no_dash, each for failures it has under perturbation.
+        Changes of #39 to digit_count_crop_text_fallback_no_dash, each for failures it has under perturbation,
+        and of #40, for the dock cards those leave at 0.
 
         Args:
             refined (bool): refined_digit_runs() in place of digit_runs(), for the check, the crop of the second pass
@@ -424,7 +619,11 @@ class Changes:
             fallback (str): One of FALLBACK_TEXT and FALLBACK_DIGITS, on the count of the scheme.
                 FALLBACK_DIGITS for a whole reading taken with no '.' found to count digits from,
                 like another Lv.76 of that dock read as '6' once shifted 1 px up.
+            template (str | None): TEMPLATE_RESCUE or TEMPLATE_CHECK, on dock cards alone, the sidebar read
+                as without it. For the cards both passes read the corner of the gold frame on as a 4th digit,
+                like Lv.120 as '1201', and those the veto gives 0. None for no template.
         """
+        self.template = template
         self.refined = refined
         self.suffix = suffix
         self.veto = veto
@@ -440,6 +639,8 @@ CHANGED_SCHEMES = OrderedDict((
     ('no_dash_refined_veto', Changes(refined=True, veto=True)),
     ('no_dash_refined_suffix_veto', Changes(refined=True, suffix=True, veto=True)),
     ('no_dash_refined_veto_digits', Changes(refined=True, veto=True, fallback=FALLBACK_DIGITS)),
+    ('no_dash_refined_veto_template', Changes(refined=True, veto=True, template=TEMPLATE_RESCUE)),
+    ('no_dash_refined_veto_template_check', Changes(refined=True, veto=True, template=TEMPLATE_CHECK)),
 ))
 
 
@@ -465,7 +666,7 @@ def fallback_holds(condition, image, detector, count=count_digits):
 
 
 class SchemeRecord:
-    def __init__(self, first, passed, second, value, fallback=False):
+    def __init__(self, first, passed, second, value, fallback=False, template=None):
         """
         Args:
             first (str): Model output of the whole reading, the first pass.
@@ -476,7 +677,10 @@ class SchemeRecord:
             value (int): Level the scheme gives the slot.
             fallback (bool): True if the scheme gave the slot its whole reading after all: the second pass failing,
                 or being the end of the whole reading with the suffix of Changes.
+            template (TemplateReading | None): Of a dock card read with a scheme of #40, which value then
+                comes through template_level() with. None if the templates were not matched on the slot.
         """
+        self.template = template
         self.first = first
         self.passed = passed
         self.second = second
@@ -656,7 +860,7 @@ def ends_longer(first, second):
     return is_level(int(digits)) and len(digits) > len(second) and digits.endswith(second)
 
 
-def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
+def run_scheme(scheme, images, read_all_again=False, detector=FIXED, templates=None):
     """
     Read a group of slots with one scheme: the whole reading, the check of the scheme,
     then the second pass of TwoPassLevelOcr on the slots that fail it.
@@ -684,7 +888,8 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
                       like '120', and fail TwoPassLevelOcr.is_valid(); this passes 272 of them in one pass,
                       the rest still fail the check of digit_count, like the dark Lv.104.
         the schemes of CHANGED_SCHEMES, #39: digit_count_crop_text_fallback_no_dash with the changes
-                      their names give, see Changes.
+                      their names give, see Changes. Those of #40 end in template, TEMPLATE_RESCUE,
+                      and template_check, TEMPLATE_CHECK.
     The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
     read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
@@ -695,11 +900,15 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             for the worst case of the timing. The records then come from the second pass on every slot,
             but for cross_check, which runs the second pass on every slot anyway and ignores it.
         detector (Detector): One of DETECTORS.
+        templates (dict[str, np.ndarray] | None): Output of DockTemplates.without() for the screenshot
+            the slots are from. The schemes of #40 need it, the others do not use it.
 
     Returns:
         list[SchemeRecord]: One per slot.
     """
     changes = CHANGED_SCHEMES.get(scheme, Changes())
+    if changes.template is not None and templates is None:
+        raise ValueError('Scheme %s needs templates' % scheme)
     if scheme in CHANGED_SCHEMES:
         scheme = NO_DASH
     if changes.refined:
@@ -754,6 +963,17 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             records.append(SchemeRecord(first, False, second[0], 0))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
+    if changes.template is not None:
+        check = changes.template == TEMPLATE_CHECK
+        for image, record in zip(images, records):
+            # A dock card: the templates are of the dock font, and the sidebar is left as it is read
+            if image.shape[0] < DOCK_HEIGHT:
+                continue
+            # The rescue alone has no use for the templates on a card that has a level
+            if record.value > 0 and not check:
+                continue
+            record.template = read_dock_template(image, templates, detector.glyph)
+            record.value = template_level(record.value, record.template, count(image, detector.glyph), check)
     return records
 
 

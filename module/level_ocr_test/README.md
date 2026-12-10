@@ -147,6 +147,12 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - `veto`：第二遍读出的位数比数到的少，记 0。针对两遍都少读同一位（船坞 Lv.76 暗 15 后两遍都读成 `'6'`）。
   - `digits`：回退条件用 `FALLBACK_DIGITS`，找不到 `.` 的格子不回退到整段读。
   - 报告最后一节「Changes, #39」：原方案和这几个方案并排，不扰动时、可能遇到的几档扰动（-15、+15、+30、平移 1 px）合计、全部扰动合计的错等级 / 记 0，以及不扰动时等级跟原方案不同的格子。准确率、耗时在前面各节里，跟其他方案列在一起。
+- 船坞的数字模板（#40）：`no_dash_refined_veto` 在船坞上还会把一些卡记 0（62 px 时两遍都把金框角读成第 4 位的卡，和 `veto` 记 0 的卡）。`detection.py` 的 `CHANGED_SCHEMES` 里有两个在它上面加数字模板的方案，只改船坞卡的读数，侧边栏跟 `no_dash_refined_veto` 逐格相同：
+  - `no_dash_refined_veto_template`（补救）：方案记 0 的卡，模板读出等级、位数又等于 `count_refined_digits()` 时，用模板的等级。
+  - `no_dash_refined_veto_template_check`（补救 + 核对）：在补救之上，方案读出的等级跟模板读出的不一致时记 0。模板没读出等级时两个方案都不改读数。
+  - 模板：`build_dock_templates()` 用 `refined_digit_runs()` 从不扰动的 62 px 船坞卡（`load_dock()`）上切字形，每个数字取灰度字形的平均，不存文件，每次评测现切。`read_dock_template()` 把每段字形跟各数字的模板算归一化相关，字形上下左右各挪 1 px 取最高分。只用 165 以上的像素做模板时，一张 Lv.105 的 `0` 顶上断开，8 张裁图读成 `'195'`，所以用灰度。
+  - 留出：读一张截图时用 `DockTemplates.without()`，模板不含这张截图切出的字形，61 px 和扰动后的同一张截图也一样。同一页的另外 4 张截图里还是同一批卡，所以模板见过每张卡，数字偏乐观。`9` 只有 5 个字形，`3`、`4` 各不到 50 个。
+  - 报告最后一节「Dock templates, #40」：选定的读法、`no_dash_refined_veto` 和这两个方案并排，不扰动时按来源和位数拆开的读对 / 错等级 / 记 0；加了 `--perturb` 时再列每档扰动和合计的错等级 / 记 0，比选定的读法多出错等级的格子（哪些卡、模板各位的得分），以及暗色 Lv.104 在不扰动、亮度 -15 和左移 1 px 下的读数。耗时在前面的「Time per group」里。
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \
