@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from module.level_ocr_test.dataset import Cell, load_dock_run, narrow_dock
-from module.level_ocr_test.evaluate import RIGHT, WRONG_LEVEL, ZERO, outcome, tally
+from module.level_ocr_test.evaluate import RIGHT, WRONG_LEVEL, ZERO, error_totals, outcome, tally
 
 
 def test_outcome_tells_a_wrong_level_from_a_zero():
@@ -120,3 +120,15 @@ def test_narrow_dock_cuts_each_card_to_its_left_61_columns_as_a_source_of_its_ow
     assert narrowed[0].group == '20261207_153749 61px page 1 #1'
     # The 62 px card is left as it is
     assert cell.image.shape == (22, 62, 3) and cell.source == '#29 dock'
+
+
+def test_error_totals_sums_wrong_levels_and_zeros_over_the_perturbations_named():
+    perturbed = {
+        '-15': {'chosen': (65, 15), 'changed': (10, 90)},
+        '+15': {'chosen': (1, 16), 'changed': (1, 16)},
+        '-90': {'chosen': (0, 3031), 'changed': (0, 3031)},
+    }
+
+    totals = error_totals(perturbed, ('-15', '+15', 'x-1'))
+
+    assert totals == {'chosen': (66, 31), 'changed': (11, 106)}

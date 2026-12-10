@@ -15,6 +15,7 @@ instead of using the grey image of LevelOcr, where the sea behind an empty slot 
 Measured on the JP 68x19 sidebar slot only.
 """
 import os
+import re
 from collections import OrderedDict
 
 import cv2
@@ -153,6 +154,89 @@ def count_digits(image, threshold=GLYPH, dot_max_height=DOT_MAX_HEIGHT, dot_min_
         int | None: Digits of the level, 0 for a slot without text, None if text but no '.' is found.
     """
     runs = digit_runs(image, threshold, dot_max_height, dot_min_top)
+    if runs is None:
+        return None
+    return len(runs)
+
+
+# Refined runs of #39. A glyph as tall as this many rows gives the baseline of the text
+LINE_MIN_HEIGHT = 10
+# The '.' ends this many rows above the baseline at most, and 1 below it: 2 above on the sidebar, 0 on a dock card;
+# the bar of the '4' of the dark Lv.104, which digit_runs() takes as the '.', ends 4 above
+DOT_ABOVE_LINE = 3
+# Rows of a dock card crop, 19 on the sidebar
+DOCK_HEIGHT = 22
+# The corner of the gold frame of a dock card: a run at the right edge of the crop within this many rows of the top
+FRAME_CORNER_BOTTOM = 7
+# Two runs this many columns apart at most are one digit, if no wider together than a digit:
+# the left and right of a '0' or a '6' whose top and bottom are below GLYPH_WHITE.
+# Two digits are 1 column apart too, but wider together than one; a '1' is 4 columns or more from its neighbours.
+HALVES_GAP = 2
+# Columns of the widest digit, on the sidebar and on a dock card
+DIGIT_WIDTH = 6
+DOCK_DIGIT_WIDTH = 10
+
+
+def refined_digit_runs(image, threshold=GLYPH):
+    """
+    digit_runs() with what #39 found it counts wrong, each on the dock cards, which are held out:
+    the rules were made looking at them, not on the tuning set.
+        A run below the baseline of the text is left out: the frame line of the next card, after a shift.
+        The '.' ends at the baseline, so the bar of a '4' is not taken as one.
+        The corner of the gold frame of a dock card is not a digit.
+        The two halves of a digit split at its dim top and bottom are one digit.
+
+    Args:
+        image (np.ndarray): RGB crop of one slot.
+        threshold (Threshold): See text_mask().
+
+    Returns:
+        list[tuple[int, int, int, int]] | None: As digit_runs().
+    """
+    runs = column_runs(text_mask(image, threshold))
+    if not runs:
+        return []
+    dock = image.shape[0] >= DOCK_HEIGHT
+    bottoms = sorted(bottom for _, _, top, bottom in runs if bottom - top >= LINE_MIN_HEIGHT)
+    if bottoms:
+        # The lower median: a glyph joined to the frame line under it ends lower than the text
+        line = bottoms[(len(bottoms) - 1) // 2]
+        runs = [run for run in runs if run[2] < line]
+    else:
+        line = None
+    digits = None
+    found = []
+    for run in reversed(runs):
+        left, right, top, bottom = run
+        on_line = line is None or line - DOT_ABOVE_LINE <= bottom <= line + 1
+        if bottom - top <= DOT_MAX_HEIGHT and top >= DOT_MIN_TOP and on_line:
+            digits = found[::-1]
+            break
+        found.append(run)
+    if digits is None:
+        return None
+    if dock and digits:
+        left, right, top, bottom = digits[-1]
+        # text_mask() has no top row, so the corner starts at row 0 or 1 of it
+        if right >= image.shape[1] - 1 and top <= 1 and bottom <= FRAME_CORNER_BOTTOM:
+            digits = digits[:-1]
+    widest = DOCK_DIGIT_WIDTH if dock else DIGIT_WIDTH
+    merged = []
+    for run in digits:
+        if merged and run[0] - merged[-1][1] <= HALVES_GAP and run[1] - merged[-1][0] <= widest:
+            last = merged[-1]
+            merged[-1] = (last[0], run[1], min(last[2], run[2]), max(last[3], run[3]))
+        else:
+            merged.append(run)
+    return merged
+
+
+def count_refined_digits(image, threshold=GLYPH):
+    """
+    Returns:
+        int | None: As count_digits(), from refined_digit_runs().
+    """
+    runs = refined_digit_runs(image, threshold)
     if runs is None:
         return None
     return len(runs)
@@ -302,7 +386,9 @@ FIXED = DETECTORS['fixed']
 
 
 SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 'digit_count_crop',
-           'digit_count_crop_fallback', 'digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash')
+           'digit_count_crop_fallback', 'digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash',
+           'no_dash_suffix', 'no_dash_refined', 'no_dash_refined_suffix', 'no_dash_refined_veto',
+           'no_dash_refined_suffix_veto', 'no_dash_refined_veto_digits')
 # Schemes with the check of digit_count and the second pass of digit_count_crop
 CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback',
                 'digit_count_crop_text_fallback_no_dash')
@@ -319,6 +405,42 @@ FALLBACK_DIGITS = 'digits'
 # is_occupied() finds a ship
 FALLBACK_OCCUPIED = 'occupied'
 FALLBACK_CONDITIONS = (FALLBACK_TEXT, FALLBACK_DIGITS, FALLBACK_OCCUPIED)
+
+
+class Changes:
+    def __init__(self, refined=False, suffix=False, veto=False, fallback=FALLBACK_TEXT):
+        """
+        Changes of #39 to digit_count_crop_text_fallback_no_dash, each for failures it has under perturbation.
+
+        Args:
+            refined (bool): refined_digit_runs() in place of digit_runs(), for the check, the crop of the second pass
+                and the fallback. For the digits count_digits() counts wrong on dock cards.
+            suffix (bool): A second pass that is the end of a longer whole reading gives way to the whole reading,
+                if that is digits with at most a '-' left of them. For a first digit below GLYPH_WHITE:
+                count_digits() does not count it and the second pass is cropped right of it,
+                so the two agree on a level without it, like 25 for a Lv.125 read as '125' at first.
+            veto (bool): A second pass with fewer digits than counted gives 0. For a digit both passes leave out,
+                like the Lv.76 of the #31 dock read as '6' twice 15 darker.
+            fallback (str): One of FALLBACK_TEXT and FALLBACK_DIGITS, on the count of the scheme.
+                FALLBACK_DIGITS for a whole reading taken with no '.' found to count digits from,
+                like the same Lv.76 read as '6' once shifted 1 px up.
+        """
+        self.refined = refined
+        self.suffix = suffix
+        self.veto = veto
+        self.fallback = fallback
+
+
+NO_DASH = 'digit_count_crop_text_fallback_no_dash'
+# Schemes of #39: NO_DASH with the changes named, to read beside it
+CHANGED_SCHEMES = OrderedDict((
+    ('no_dash_suffix', Changes(suffix=True)),
+    ('no_dash_refined', Changes(refined=True)),
+    ('no_dash_refined_suffix', Changes(refined=True, suffix=True)),
+    ('no_dash_refined_veto', Changes(refined=True, veto=True)),
+    ('no_dash_refined_suffix_veto', Changes(refined=True, suffix=True, veto=True)),
+    ('no_dash_refined_veto_digits', Changes(refined=True, veto=True, fallback=FALLBACK_DIGITS)),
+))
 
 
 def fallback_holds(condition, image, detector):
@@ -437,7 +559,7 @@ def read_second(reader, images):
 CROP_MARGIN = 1
 
 
-def read_second_at_digits(reader, images, threshold=GLYPH, margin=CROP_MARGIN):
+def read_second_at_digits(reader, images, threshold=GLYPH, margin=CROP_MARGIN, find_runs=digit_runs):
     """
     Second pass of digit_count_crop: the grey image of LevelOcr cropped 1 px left of the first digit
     digit_runs() finds, instead of right of the '.' locate_dot() finds, read with digits only.
@@ -451,6 +573,7 @@ def read_second_at_digits(reader, images, threshold=GLYPH, margin=CROP_MARGIN):
         images (list[np.ndarray]): RGB crops of the slots to read again.
         threshold (Threshold): Of digit_runs().
         margin (int): CROP_MARGIN but for the sweep of #36.
+        find_runs (callable): digit_runs(), or refined_digit_runs() for the schemes of #39.
 
     Returns:
         list[tuple[str, int]]: Model output, '?' if no digit is found, and level, 0 if invalid.
@@ -458,7 +581,7 @@ def read_second_at_digits(reader, images, threshold=GLYPH, margin=CROP_MARGIN):
     results = [('?', 0)] * len(images)
     crops = {}
     for index, image in enumerate(images):
-        runs = digit_runs(image, threshold)
+        runs = find_runs(image, threshold)
         if runs:
             left = max(runs[0][0] - margin, 0)
             crops[index] = reader.pad(reader.to_grey(image)[:, left:])
@@ -515,6 +638,22 @@ def read_master(images):
     return results
 
 
+def ends_longer(first, second):
+    """
+    Args:
+        first (str): Model output of the whole reading.
+        second (str): Model output of the second pass, digits.
+
+    Returns:
+        bool: True if the whole reading is a level, nothing but digits with at most a '-' left of them,
+            and has the digits of the second pass at its end with more before them, like '125' and '25'.
+    """
+    if not re.fullmatch(r'-?[0-9IDSB]{1,3}', first):
+        return False
+    digits = first_digits(first)
+    return is_level(int(digits)) and len(digits) > len(second) and digits.endswith(second)
+
+
 def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
     """
     Read a group of slots with one scheme: the whole reading, the check of the scheme,
@@ -542,6 +681,8 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
                       still on its digits. On the #29 dock at 61 px, 327 of 350 cards are read right with no '-',
                       like '120', and fail TwoPassLevelOcr.is_valid(); this passes 272 of them in one pass,
                       the rest still fail the check of digit_count, like the dark Lv.104.
+        the schemes of CHANGED_SCHEMES, #39: digit_count_crop_text_fallback_no_dash with the changes
+                      their names give, see Changes.
     The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
     read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
@@ -556,6 +697,15 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
     Returns:
         list[SchemeRecord]: One per slot.
     """
+    changes = CHANGED_SCHEMES.get(scheme, Changes())
+    if scheme in CHANGED_SCHEMES:
+        scheme = NO_DASH
+    if changes.refined:
+        find_runs, count = refined_digit_runs, count_refined_digits
+    else:
+        find_runs, count = digit_runs, count_digits
+    # Counts a slot may not fall back to its whole reading on, as fallback_holds() has them
+    unread = {FALLBACK_TEXT: (0,), FALLBACK_DIGITS: (0, None)}
     reader = get_reader()
     firsts = read_whole(reader, images)
     if scheme == 'cross_check':
@@ -571,7 +721,7 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             else:
                 ok = is_occupied(image, detector.occupied)
         elif ok and scheme in ('digit_count',) + CROP_SCHEMES:
-            ok = count_digits(image, detector.glyph) == len(first_digits(first))
+            ok = count(image, detector.glyph) == len(first_digits(first))
         elif ok and scheme == 'cross_check':
             ok = reader.after_process(first) == seconds[index][1]
         elif ok and scheme == 'template':
@@ -583,7 +733,7 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
         failed = [index for index, ok in enumerate(passed) if not ok]
         failed_images = [images[index] for index in failed]
         if scheme in CROP_SCHEMES:
-            results = read_second_at_digits(reader, failed_images, detector.glyph)
+            results = read_second_at_digits(reader, failed_images, detector.glyph, find_runs=find_runs)
         else:
             results = read_second(reader, failed_images)
         seconds = [None] * len(images)
@@ -595,8 +745,12 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED):
             records.append(SchemeRecord(first, True, None, reader.after_process(first)))
         elif (scheme == 'digit_count_crop_fallback' and second[0] == '?' and reader.is_valid(first)) or (
                 scheme in TEXT_FALLBACK_SCHEMES and second[1] == 0
-                and fallback_holds(FALLBACK_TEXT, image, detector)):
+                and count(image, detector.glyph) not in unread[changes.fallback]):
             records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
+        elif changes.suffix and second[1] > 0 and ends_longer(first, second[0]):
+            records.append(SchemeRecord(first, False, second[0], reader.after_process(first), fallback=True))
+        elif changes.veto and second[1] > 0 and len(second[0]) < (count(image, detector.glyph) or 0):
+            records.append(SchemeRecord(first, False, second[0], 0))
         else:
             records.append(SchemeRecord(first, False, second[0], second[1]))
     return records

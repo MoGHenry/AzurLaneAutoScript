@@ -7,10 +7,11 @@ import pytest
 
 from module.level_ocr_test.dataset import find_cell, load_cells, load_dock_run, load_held_out, narrow_dock
 from module.level_ocr_test.detection import (
-    DETECTORS, FALLBACK_CONDITIONS, SchemeRecord, count_digits, fallback_level, get_reader, is_occupied, read_template,
-    read_whole, run_scheme)
+    DETECTORS, FALLBACK_CONDITIONS, SchemeRecord, count_digits, count_refined_digits, ends_longer, fallback_level,
+    get_reader, is_occupied, read_template, read_whole, run_scheme)
 from module.level_ocr_test.evaluate import (
     BRIGHT_EMPTY_SLOTS, DARK_104_CARDS, EMPTY_READ_AS_1_SLOTS, digits_of, frame_corner_cards, named_slots)
+from module.level_ocr_test.perturb import brighten, shift
 
 # Lv.125 that the whole reading read as '-25' in #23
 DROPPED_DIGIT = ('20261206_183700 12-4 fleet 2 #2', 4)
@@ -362,3 +363,135 @@ def test_fallback_level_keeps_a_level_of_the_second_pass_and_of_the_check(cells,
     assert (second.passed, passed.passed) == (False, True)
     assert [fallback_level(second, dropped.image, condition) for condition in FALLBACK_CONDITIONS] == [125] * 3
     assert [fallback_level(passed, card.image, condition) for condition in FALLBACK_CONDITIONS] == [120] * 3
+
+
+# Changes of #39 to the no-dash scheme, for the slots it reads wrong the same way on every screenshot
+# once perturbed: refined_digit_runs() and the schemes of CHANGED_SCHEMES.
+
+
+def test_count_refined_digits_counts_every_card_of_the_29_dock(dock):
+    cards = dock + narrow_dock(dock)
+    wrong = [(card, count_refined_digits(card.image)) for card in cards
+             if count_refined_digits(card.image) != digits_of(card.expected)]
+
+    assert wrong == []
+    # count_digits() counts the frame corner, the halves of a '0' and the bar of a '4' on some
+    assert sum(count_digits(card.image) != digits_of(card.expected) for card in cards) == 125
+
+
+def test_count_refined_digits_counts_the_sidebar_slots_as_count_digits(cells):
+    different = [cell for cell in cells if count_refined_digits(cell.image) != count_digits(cell.image)]
+
+    assert different == []
+
+
+@pytest.fixture(scope='module')
+def dock_31():
+    dock = load_dock_run('20261208_225710')
+    if not dock:
+        pytest.skip('#31 dock cards are not in log/level_ocr_test/')
+    return narrow_dock(dock)
+
+
+# Lv.76 on page 3 slot 0 of the #31 dock: 15 darker both passes read it as '6', and count_digits() still counts 2
+DARKER_76 = ('20261208_225710 61px page 3 #1', 0)
+# The same level on page 4 slot 6: 1 px up, the frame line under the card joins its glyphs and no '.' is found
+SHIFTED_76 = ('20261208_225710 61px page 4 #1', 6)
+# Lv.1 on page 2 slot 10: 1 px up, digit_runs() takes a piece of the frame line under the card as the '.'
+SHIFTED_1 = ('20261208_225710 61px page 2 #1', 10)
+# Lv.125 on the #29 sidebar: 30 darker its '1' is below GLYPH_WHITE, so it is neither counted nor in the second crop
+DARKER_125 = ('20261207_034331 1-4 fleet 1 #1', 4)
+
+
+@pytest.mark.parametrize('group', ['20261207_153749 page 5 #1', '20261207_153749 61px page 5 #1'])
+def test_refined_passes_the_dark_104_in_one_pass(dock, group):
+    # The bar of its '4' is no longer taken as the '.', so 3 digits are counted where count_digits() counts 1
+    card = find_cell(dock + narrow_dock(dock), group, 6)
+
+    record = run_scheme('no_dash_refined', [card.image])[0]
+
+    assert (record.first, record.passed, record.second, record.value) == ('104', True, None, 104)
+
+
+def test_refined_reads_the_dark_104_as_101_when_15_darker(dock):
+    # The count is right, 3, but the second pass reads the dim '4' as '1': no count catches that
+    card = find_cell(narrow_dock(dock), '20261207_153749 61px page 5 #1', 6)
+    image = brighten(card.image, -15)
+
+    chosen = run_scheme('digit_count_crop_text_fallback_no_dash', [image])[0]
+    refined = run_scheme('no_dash_refined_veto', [image])[0]
+
+    assert (chosen.first, chosen.second, chosen.value, chosen.fallback) == ('10-I', '', 1, True)
+    assert (refined.first, refined.second, refined.value) == ('10-I', '101', 101)
+
+
+@pytest.mark.parametrize('scheme, level', [
+    ('digit_count_crop_text_fallback_no_dash', 6),
+    ('no_dash_refined', 6),
+    ('no_dash_refined_veto', 0),
+])
+def test_veto_gives_0_for_a_second_pass_with_fewer_digits_than_counted(dock_31, scheme, level):
+    image = brighten(find_cell(dock_31, *DARKER_76).image, -15)
+
+    record = run_scheme(scheme, [image])[0]
+
+    assert count_refined_digits(image) == 2
+    assert (record.first, record.passed, record.second, record.value) == ('6', False, '6', level)
+
+
+@pytest.mark.parametrize('scheme, level, fallback', [
+    ('no_dash_refined_veto', 6, True),
+    ('no_dash_refined_veto_digits', 0, False),
+])
+def test_digits_fallback_leaves_a_card_with_no_dot_found_at_0(dock_31, scheme, level, fallback):
+    image = shift(find_cell(dock_31, *SHIFTED_76).image, 0, -1)
+
+    record = run_scheme(scheme, [image])[0]
+
+    assert count_refined_digits(image) is None
+    assert (record.first, record.second, record.value, record.fallback) == ('6', '?', level, fallback)
+
+
+def test_refined_counts_the_lv_1_shifted_up_onto_the_frame_line(dock_31):
+    image = shift(find_cell(dock_31, *SHIFTED_1).image, 0, -1)
+
+    chosen = run_scheme('digit_count_crop_text_fallback_no_dash', [image])[0]
+    refined = run_scheme('no_dash_refined', [image])[0]
+
+    assert (count_digits(image), count_refined_digits(image)) == (0, 1)
+    assert (chosen.first, chosen.passed, chosen.value) == ('-2-1', False, 0)
+    assert (refined.first, refined.passed, refined.value) == ('-2-1', True, 1)
+
+
+@pytest.mark.parametrize('scheme, level, fallback', [
+    ('digit_count_crop_text_fallback_no_dash', 25, False),
+    ('no_dash_refined_veto', 25, False),
+    ('no_dash_suffix', 125, True),
+    ('no_dash_refined_suffix_veto', 125, True),
+])
+def test_suffix_takes_the_whole_reading_a_second_pass_is_the_end_of(scheme, level, fallback):
+    held_out = load_held_out()
+    if not held_out:
+        pytest.skip('#29 sidebar slots are not in log/level_ocr_test/')
+    image = brighten(find_cell(held_out, *DARKER_125).image, -30)
+
+    record = run_scheme(scheme, [image])[0]
+
+    assert (record.first, record.passed, record.second) == ('125', False, '25')
+    assert (record.value, record.fallback) == (level, fallback)
+
+
+@pytest.mark.parametrize('first, second, longer', [
+    ('125', '25', True),
+    ('-125', '25', True),
+    ('I25', '25', True),
+    # The same digits: nothing more in the whole reading
+    ('-25', '25', False),
+    # '1-25' is not digits with at most a '-' left of them, and after_process gives it 25
+    ('1-25', '25', False),
+    # 176 is no level
+    ('176', '76', False),
+    ('124', '25', False),
+])
+def test_ends_longer(first, second, longer):
+    assert ends_longer(first, second) is longer

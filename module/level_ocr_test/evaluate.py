@@ -36,6 +36,9 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
    14. The fallback condition of #30: the two text fallback schemes with each of FALLBACK_CONDITIONS of detection.py,
        wrong levels and zeros by kind, and under each perturbation with --perturb,
        and the slots the conditions give different levels.
+   15. The changes of #39: the no-dash scheme and each scheme of CHANGED_SCHEMES of detection.py side by side,
+       wrong levels and zeros on the slots as they are, and with --perturb summed over the perturbations
+       a screen may show and over all of them, and the slots each change gives another level as they are.
 
 The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
 the #29 sidebar, the dock and every later run are held out, only reported.
@@ -48,8 +51,8 @@ from collections import OrderedDict
 from module.level_ocr_test.dataset import (
     DOCK_LEVEL_WIDTH, HELD_OUT, TUNING, load_captures, load_cells, load_dock, load_held_out, narrow_dock, split_of)
 from module.level_ocr_test.detection import (
-    CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, OCCUPIED_COLUMNS, OCCUPIED_PIXELS,
-    SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
+    CHANGED_SCHEMES, CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, OCCUPIED_COLUMNS,
+    OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_templates, count_digits, fallback_level, first_digits, get_reader, is_occupied,
     read_master, read_second, read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
     BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
@@ -1280,6 +1283,70 @@ def resweep_section(perturbed_tuning):
     return lines
 
 
+# Perturbations a screen may show, #39: a ship dimmed or lit a little, a grid 1 px off.
+# The larger deltas and the swapped background are there to find where a reading breaks.
+LIKELY = ('-15', '+15', '+30', 'x-1', 'x+1', 'y-1', 'y+1')
+
+
+def error_totals(perturbed, names):
+    """
+    Args:
+        perturbed (OrderedDict): Key the name of a perturbation, value a dict, key a reading,
+            value its (wrong levels, zeros) under it, as errors_of() gives them.
+        names (tuple[str]): Perturbations to sum over; those not run are left out.
+
+    Returns:
+        OrderedDict: Key a reading, value (wrong levels, zeros) summed over the perturbations.
+    """
+    totals = OrderedDict()
+    for name, errors in perturbed.items():
+        if name not in names:
+            continue
+        for reading, (wrong, zero) in errors.items():
+            before = totals.get(reading, (0, 0))
+            totals[reading] = (before[0] + wrong, before[1] + zero)
+    return totals
+
+
+def changes_section(results, perturbed):
+    """
+    The schemes of #39 beside the no-dash scheme they change.
+
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        perturbed (OrderedDict): Key a Perturbation, value the output of run_all() on the perturbed slots.
+            Empty without --perturb.
+    """
+    names = (NO_DASH,) + tuple(CHANGED_SCHEMES)
+    base = errors_of(results)
+    errors = OrderedDict((perturbation.name, errors_of(rows)) for perturbation, rows in perturbed.items())
+    likely = error_totals(errors, LIKELY)
+    every = error_totals(errors, tuple(errors))
+    lines = ['## Changes, #39', '',
+             '`%s` and the schemes that change it, `CHANGED_SCHEMES` of `detection.py`. '
+             'Each cell: wrong levels / zeros over all %d slots. Likely: summed over %s. All: over the %d run. '
+             'Another level: slots as they are that the scheme gives another level than `%s`.'
+             % (NO_DASH, len(results[NO_DASH]), ', '.join(LIKELY), len(errors), NO_DASH), '',
+             '| reading | as they are | likely perturbations | all perturbations run | another level |',
+             '| --- | --- | --- | --- | --- |']
+    different = OrderedDict()
+    for name in names:
+        different[name] = [(cell, record, changed) for (cell, record), (_, changed)
+                           in zip(results[NO_DASH], results[name]) if record.value != changed.value]
+        cells = ['%d / %d' % base[name]]
+        for totals in (likely, every):
+            cells.append('%d / %d' % totals[name] if totals else 'not run')
+        lines.append('| %s | %s | %d |' % (name, ' | '.join(cells), len(different[name])))
+    for name, slots in different.items():
+        if not slots:
+            continue
+        lines += ['', '`%s`, another level as they are:' % name, '']
+        for cell, record, changed in slots:
+            lines.append('- %s slot %d, Lv.%d: %d, `%s` %d' % (
+                cell.group, cell.slot, cell.expected, changed.value, NO_DASH, record.value))
+    return lines
+
+
 def split_line(cells):
     """
     Returns:
@@ -1357,6 +1424,7 @@ def main():
         sections += [perturbation_section(results, perturbed), failures_section(results, perturbed),
                      named_sweep_section(cells), resweep_section(perturbed_tuning)]
     sections.append(fallback_section(results, kinds, perturbed))
+    sections.append(changes_section(results, perturbed))
     for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)
