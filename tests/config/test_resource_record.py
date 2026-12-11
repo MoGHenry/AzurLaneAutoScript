@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from module.config.resource_record import filepath_resource, read_resource, record_resource
+from module.config.resource_record import filepath_resource, read_resource, record_coin, record_oil, record_resource
 from module.config.utils import alas_instance
 
 
@@ -39,3 +39,13 @@ def test_record_is_not_an_instance(config_dir):
     assert os.listdir('config') == ['alas.json', 'alas.resource.yaml'] \
         or os.listdir('config') == ['alas.resource.yaml', 'alas.json']
     assert alas_instance() == ['alas']
+
+
+def test_amount_below_100_is_not_kept(config_dir):
+    record_oil('alas', 8583)
+    record_coin('alas', 50994)
+    record_oil('alas', 99)
+    record_coin('alas', 0)
+    assert read_resource('alas') == {'Oil': 8583, 'Coin': 50994}
+    record_oil('alas', 100)
+    assert read_resource('alas') == {'Oil': 100, 'Coin': 50994}

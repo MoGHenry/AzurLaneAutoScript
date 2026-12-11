@@ -54,3 +54,28 @@ def record_resource(config_name, name, amount):
     except OSError:
         # Only for display, Alas must not stop for it
         pass
+
+
+def record_oil(config_name, amount):
+    """
+    Keep an oil amount, if it is one that Alas takes as read right.
+    get_oil() and get_coin() retry on an amount below 100, so a smaller one is a wrong OCR result here too.
+
+    Args:
+        config_name (str):
+        amount (int):
+    """
+    if amount >= 100:
+        record_resource(config_name, 'Oil', amount)
+
+
+def record_coin(config_name, amount):
+    """
+    Keep a coin amount, with the same limit as record_oil().
+
+    Args:
+        config_name (str):
+        amount (int):
+    """
+    if amount >= 100:
+        record_resource(config_name, 'Coin', amount)

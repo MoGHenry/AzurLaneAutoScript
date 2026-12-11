@@ -1,13 +1,22 @@
+import module.config.server as server
 from module.base.button import ButtonGrid
 from module.base.decorator import cached_property
 from module.base.timer import Timer
 from module.combat.assets import *
+from module.config.resource_record import record_coin, record_oil
 from module.logger import logger
+from module.ocr.ocr import Digit
 from module.reward.assets import *
+from module.shipyard.assets import MAIN_OCR_COIN
 from module.ui.navbar import Navbar
-from module.ui.page import page_main, page_mission, page_reward
+from module.ui.page import page_main, page_main_white, page_mission, page_reward
 from module.ui.ui import UI
 from module.ui_white.assets import MISSION_NOTICE_WHITE
+
+# Oil and coin at the top of page_main_white.
+# On JP, letter (201, 201, 201) read oil 8583 and coin 50994 right, (255, 255, 255) read that coin as 91.
+OCR_MAIN_RESOURCE = Digit(
+    [MAIN_OCR_OIL, MAIN_OCR_COIN], letter=(201, 201, 201), threshold=128, name='OCR_MAIN_RESOURCE')
 
 
 class Reward(UI):
@@ -200,6 +209,49 @@ class Reward(UI):
         self.reward_side_navbar_ensure(upper=5)
         return self._reward_mission_collect()
 
+    def reward_record_resource(self, skip_first_screenshot=True):
+        """
+        Read oil and coin at the top of page_main, for GUI to show.
+        Reward is the task that receives them, and it is at page_main already.
+
+        Returns:
+            bool: If read.
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        if server.server != 'jp':
+            # MAIN_OCR_OIL and the letter color of OCR_MAIN_RESOURCE are tested on JP only
+            return False
+
+        prev = None
+        timeout = Timer(2, count=3).start()
+        while 1:
+            if skip_first_screenshot:
+                skip_first_screenshot = False
+            else:
+                self.device.screenshot()
+
+            if timeout.reached():
+                logger.info('Oil and coin at page_main not read')
+                return False
+
+            # Only page_main_white, the old page_main has them at another place
+            if not self.appear(page_main_white.check_button, offset=(30, 30)):
+                prev = None
+                continue
+
+            # page_reward blurs the top of page_main while it closes,
+            # so take the amounts only when two screenshots in a row give the same
+            current = OCR_MAIN_RESOURCE.ocr(self.device.image)
+            if current == prev:
+                oil, coin = current
+                record_oil(self.config.config_name, oil)
+                record_coin(self.config.config_name, coin)
+                return True
+            prev = current
+
     def reward_mission_notice(self):
         """
         Returns:
@@ -306,6 +358,7 @@ class Reward(UI):
             coin=self.config.Reward_CollectCoin,
             exp=self.config.Reward_CollectExp)
         self.ui_goto(page_main)
+        self.reward_record_resource()
         self.reward_mission(daily=self.config.Reward_CollectMission,
                             weekly=self.config.Reward_CollectWeeklyMission)
         self.config.task_delay(success=True)
