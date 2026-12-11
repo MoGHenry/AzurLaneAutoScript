@@ -32,6 +32,10 @@ The fork branches that the deploy branch also merges, one name a line, in a loca
 A rerun the player chooses from several past events on the game's rerun-select page (`RERUN_SELECT_CHECK`). Once chosen, it is entered like a live event and its stages come from the original event's `campaign/event_*` folder. Upstream only dismisses the page and does not support entering the rerun.
 _Avoid_: war archives (作战档案), which is the permanent replay of old events and uses data keys
 
+**Screen peek** (看屏):
+One picture of the cloud phone's current screen that the GUI takes itself, through adb `screencap`, and shows on the overview page for 10 seconds. It works while the scheduler is stopped or Alas is stuck, and writes nothing to disk. It comes from the fork-only branch `add/gui-screen-peek-42`.
+_Avoid_: screenshot, which is the frame Alas takes to recognise the game
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
