@@ -152,7 +152,12 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - `no_dash_refined_veto_template_check`（补救 + 核对）：在补救之上，方案读出的等级跟模板读出的不一致时记 0。模板没读出等级时两个方案都不改读数。
   - 模板：`build_dock_templates()` 用 `refined_digit_runs()` 从不扰动的 62 px 船坞卡（`load_dock()`）上切字形，每个数字取灰度字形的平均，不存文件，每次评测现切。`read_dock_template()` 把每段字形跟各数字的模板算归一化相关，字形上下左右各挪 1 px 取最高分。只用 165 以上的像素做模板时，一张 Lv.105 的 `0` 顶上断开，8 张裁图读成 `'195'`，所以用灰度。
   - 留出：读一张截图时用 `DockTemplates.without()`，模板不含这张截图切出的字形，61 px 和扰动后的同一张截图也一样。同一页的另外 4 张截图里还是同一批卡，所以模板见过每张卡，数字偏乐观。`9` 只有 5 个字形，`3`、`4` 各不到 50 个。
-  - 报告最后一节「Dock templates, #40」：选定的读法、`no_dash_refined_veto` 和这两个方案并排，不扰动时按来源和位数拆开的读对 / 错等级 / 记 0；加了 `--perturb` 时再列每档扰动和合计的错等级 / 记 0，比选定的读法多出错等级的格子（哪些卡、模板各位的得分），以及暗色 Lv.104 在不扰动、亮度 -15 和左移 1 px 下的读数。耗时在前面的「Time per group」里。
+  - 报告的「Dock templates, #40」一节：选定的读法、`no_dash_refined_veto` 和这两个方案并排，不扰动时按来源和位数拆开的读对 / 错等级 / 记 0；加了 `--perturb` 时再列每档扰动和合计的错等级 / 记 0，比选定的读法多出错等级的格子（哪些卡、模板各位的得分），以及暗色 Lv.104 在不扰动、亮度 -15 和左移 1 px 下的读数。耗时在前面的「Time per group」里。
+- 模板的最低分（#41）：亮度 -30 及更暗时，模板会在 165 下切碎的字形上读出位数对得上的数字，把 `no_dash_refined_veto` 记 0 的卡变成错等级（#31 船坞的 Lv.76 读成 41 或 81，`7` 的那段对 `4` 只有 0.48 分）。`CHANGED_SCHEMES` 里再加两个方案，各是 #40 的一个方案加最低分：
+  - `no_dash_refined_veto_template_min`（补救）和 `no_dash_refined_veto_template_check_min`（补救 + 核对）。
+  - 一位的得分是这段字形对 10 张模板的最高分，一个读数的最低分是各位得分里最小的（`TemplateReading.min_score`）。最低分低于 `TEMPLATE_MIN_SCORE`（0.65）时模板算没读出：补救不采用，核对不拿它否决。等于 0.65 算读出。模板、留出、补救和核对的规则都跟 #40 一样。
+  - 0.65 是在这批船坞卡上看出来的，模板和评测也用这批卡，数字偏乐观。
+  - 报告的「Dock templates, #40」一节里六个读法并排；最后一节「Lowest template score, #41」：每档扰动下新方案跟 #40 对应方案相比读对少了 / 多了、错等级少了 / 多了多少格，不扰动和可能遇到的几档里少读对的格子（模板各位的得分），亮度 -30 下 #40 多出错等级的卡各读成什么，以及最低分取 0.55、0.60、0.65、0.70、0.75 时读对的模板读数保留多少、读错的剩多少。亮度 -30 那张表和各档扰动的数要加 `--perturb`，不加时只有不扰动的一行。
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \

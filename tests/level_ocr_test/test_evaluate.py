@@ -1,13 +1,15 @@
 """Counting in the evaluation report of #32, fed with slots whose readings are made up and counted by hand."""
 import json
+from collections import OrderedDict
 
 import cv2
 import numpy as np
 
 from module.level_ocr_test.dataset import Cell, load_dock_run, narrow_dock
-from module.level_ocr_test.detection import CHANGED_SCHEMES, NO_DASH, SchemeRecord
+from module.level_ocr_test.detection import CHANGED_SCHEMES, NO_DASH, SchemeRecord, TemplateReading
 from module.level_ocr_test.evaluate import (
-    CHECKED, RIGHT, WRONG_LEVEL, ZERO, Timing, error_totals, more_wrong_levels, outcome, tally, winner_section,
+    CHECKED, RIGHT, WRONG_LEVEL, ZERO, Timing, bound_counts, error_totals, more_wrong_levels, outcome,
+    outcome_changes, tally, template_reads, winner_section,
 )
 
 
@@ -166,3 +168,55 @@ def test_more_wrong_levels_are_the_slots_a_scheme_gets_a_wrong_level_on_and_the_
     more = more_wrong_levels(rows([6, 0, 76, 6]), rows([6, 41, 81, 0]))
 
     assert [(cell.slot, chosen.value, record.value) for cell, chosen, record in more] == [(1, 0, 41), (2, 76, 81)]
+
+
+def template_rows(cards):
+    """
+    Args:
+        cards (list[tuple[int, str | None, tuple[float]]]): The level of a card, the digits the templates read
+            on it, and the best score of each.
+
+    Returns:
+        list[tuple[Cell, SchemeRecord]]: With no reading of the model, the templates alone.
+    """
+    rows = []
+    for slot, (expected, text, best) in enumerate(cards):
+        scores = [OrderedDict([(digit, score)]) for digit, score in zip(text or '', best)]
+        cell = Cell('#31 dock', 'made up', slot, None, expected, kind='dock')
+        rows.append((cell, SchemeRecord('', False, '', 0, template=TemplateReading(text, scores))))
+    return rows
+
+
+def test_template_reads_are_the_lowest_scores_of_the_right_and_of_the_wrong_template_levels():
+    rows = template_rows([
+        (76, '76', (0.9, 0.8)),
+        (76, '41', (0.48, 0.76)),
+        (104, '104', (0.95, 0.74, 0.9)),
+        # No level from the templates: neither right nor wrong
+        (76, None, ()),
+        (76, '06', (0.7, 0.9)),
+        # An empty slot read as a level is a wrong one
+        (0, '1', (0.6,)),
+    ])
+    # A sidebar slot: the templates are not matched on it
+    rows.append((Cell('#29', 'made up', 0, None, 76), SchemeRecord('76', True, None, 76)))
+
+    assert template_reads(rows) == ([0.8, 0.74], [0.48, 0.6])
+
+
+def test_bound_counts_keep_the_scores_at_the_bound_and_over():
+    assert bound_counts([0.8, 0.74, 0.65], [0.48, 0.65, 0.7], 0.65) == (3, 2)
+    assert bound_counts([0.8, 0.74, 0.65], [0.48, 0.65, 0.7], 0.75) == (1, 0)
+
+
+def test_outcome_changes_count_the_slots_right_and_wrong_before_and_not_after_and_the_reverse():
+    cells = [Cell('#31 dock', 'made up', slot, None, 76, kind='dock') for slot in range(6)]
+
+    def rows(values):
+        return [(cell, SchemeRecord('6', False, '6', value)) for cell, value in zip(cells, values)]
+
+    # Slot 0: right to 0. Slot 1: 0 to right. Slot 2: a wrong level to 0. Slot 3: 0 to a wrong level.
+    # Slot 4: one wrong level to another, and slot 5 right both times: no change.
+    changes = outcome_changes(rows([76, 0, 41, 0, 41, 76]), rows([0, 76, 0, 81, 81, 76]))
+
+    assert [[cell.slot for cell, _, _ in changes[key]] for key in changes] == [[0], [1], [2], [3]]

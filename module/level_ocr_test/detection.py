@@ -485,6 +485,17 @@ class TemplateReading:
         else:
             return 0
 
+    @property
+    def min_score(self):
+        """
+        Returns:
+            float | None: The lowest score of the reading: the score of a digit is the best its run has
+                over the templates, and this is the least of them. None if no run was matched.
+        """
+        if not self.scores:
+            return None
+        return min(max(scores.values()) for scores in self.scores)
+
     def __repr__(self):
         return 'TemplateReading(%r)' % self.text
 
@@ -514,7 +525,14 @@ def read_dock_template(image, templates, threshold=GLYPH):
     return TemplateReading(text, scores)
 
 
-def template_level(value, reading, count, check=False):
+# Lowest score of #41 for the templates to count as having read a card, see template_level().
+# Over the 1400 dock cards at both widths, as they are and under the 17 perturbations, every digit of a right reading
+# scores 0.74 or more, and a wrong reading within LIKELY of evaluate.py or 30 darker has a digit at 0.56 or less:
+# a '7' cut to pieces at 165 scores 0.48 as '4', and its Lv.76 came out as 41.
+TEMPLATE_MIN_SCORE = 0.65
+
+
+def template_level(value, reading, count, check=False, min_score=None):
     """
     Args:
         value (int): Level a scheme gives a dock card.
@@ -522,6 +540,8 @@ def template_level(value, reading, count, check=False):
         count (int | None): Output of count_refined_digits() on the card. read_dock_template() matches
             one digit per run it counts, so in run_scheme() the two differ only if they are given other thresholds.
         check (bool): True to also give 0 for a level of the scheme the template reads otherwise.
+        min_score (float | None): TemplateReading.min_score under it, the template read no level.
+            At it, it did. None for no lowest score, #40.
 
     Returns:
         int: The level of the scheme if the template read no level. Else, for a card the scheme left at 0,
@@ -531,6 +551,10 @@ def template_level(value, reading, count, check=False):
     level = reading.level
     if level == 0:
         return value
+    if min_score is not None:
+        lowest = reading.min_score
+        if lowest is None or lowest < min_score:
+            return value
     if value == 0:
         if len(reading.text) == count:
             return level
@@ -575,7 +599,8 @@ SCHEMES = ('baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template', 
            'digit_count_crop_fallback', 'digit_count_crop_text_fallback', 'digit_count_crop_text_fallback_no_dash',
            'no_dash_suffix', 'no_dash_refined', 'no_dash_refined_suffix', 'no_dash_refined_veto',
            'no_dash_refined_suffix_veto', 'no_dash_refined_veto_digits',
-           'no_dash_refined_veto_template', 'no_dash_refined_veto_template_check')
+           'no_dash_refined_veto_template', 'no_dash_refined_veto_template_check',
+           'no_dash_refined_veto_template_min', 'no_dash_refined_veto_template_check_min')
 # Schemes with the check of digit_count and the second pass of digit_count_crop
 CROP_SCHEMES = ('digit_count_crop', 'digit_count_crop_fallback', 'digit_count_crop_text_fallback',
                 'digit_count_crop_text_fallback_no_dash')
@@ -602,10 +627,11 @@ TEMPLATE_CHECK = 'check'
 
 
 class Changes:
-    def __init__(self, refined=False, suffix=False, veto=False, fallback=FALLBACK_TEXT, template=None):
+    def __init__(self, refined=False, suffix=False, veto=False, fallback=FALLBACK_TEXT, template=None,
+                 min_score=None):
         """
         Changes of #39 to digit_count_crop_text_fallback_no_dash, each for failures it has under perturbation,
-        and of #40, for the dock cards those leave at 0.
+        of #40, for the dock cards those leave at 0, and of #41, for the wrong levels #40 adds.
 
         Args:
             refined (bool): refined_digit_runs() in place of digit_runs(), for the check, the crop of the second pass
@@ -622,8 +648,12 @@ class Changes:
             template (str | None): TEMPLATE_RESCUE or TEMPLATE_CHECK, on dock cards alone, the sidebar read
                 as without it. For the cards both passes read the corner of the gold frame on as a 4th digit,
                 like Lv.120 as '1201', and those the veto gives 0. None for no template.
+            min_score (float | None): With template, the lowest score the templates count as having read
+                a card with, see template_level(). For the Lv.76 they read as 41 or 81 when 30 darker.
+                None for none.
         """
         self.template = template
+        self.min_score = min_score
         self.refined = refined
         self.suffix = suffix
         self.veto = veto
@@ -641,6 +671,10 @@ CHANGED_SCHEMES = OrderedDict((
     ('no_dash_refined_veto_digits', Changes(refined=True, veto=True, fallback=FALLBACK_DIGITS)),
     ('no_dash_refined_veto_template', Changes(refined=True, veto=True, template=TEMPLATE_RESCUE)),
     ('no_dash_refined_veto_template_check', Changes(refined=True, veto=True, template=TEMPLATE_CHECK)),
+    ('no_dash_refined_veto_template_min', Changes(
+        refined=True, veto=True, template=TEMPLATE_RESCUE, min_score=TEMPLATE_MIN_SCORE)),
+    ('no_dash_refined_veto_template_check_min', Changes(
+        refined=True, veto=True, template=TEMPLATE_CHECK, min_score=TEMPLATE_MIN_SCORE)),
 ))
 
 
@@ -677,7 +711,7 @@ class SchemeRecord:
             value (int): Level the scheme gives the slot.
             fallback (bool): True if the scheme gave the slot its whole reading after all: the second pass failing,
                 or being the end of the whole reading with the suffix of Changes.
-            template (TemplateReading | None): Of a dock card read with a scheme of #40, which value then
+            template (TemplateReading | None): Of a dock card read with a scheme of #40 or #41, which value then
                 comes through template_level() with. None if the templates were not matched on the slot.
         """
         self.template = template
@@ -889,7 +923,8 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED, templates=N
                       the rest still fail the check of digit_count, like the dark Lv.104.
         the schemes of CHANGED_SCHEMES, #39: digit_count_crop_text_fallback_no_dash with the changes
                       their names give, see Changes. Those of #40 end in template, TEMPLATE_RESCUE,
-                      and template_check, TEMPLATE_CHECK.
+                      and template_check, TEMPLATE_CHECK; those of #41 add min to either,
+                      TEMPLATE_MIN_SCORE.
     The detector gives the thresholds of is_occupied(), count_digits() and the crop of read_second_at_digits();
     read_template() keeps GLYPH_WHITE, which its templates were cut at.
 
@@ -901,7 +936,7 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED, templates=N
             but for cross_check, which runs the second pass on every slot anyway and ignores it.
         detector (Detector): One of DETECTORS.
         templates (dict[str, np.ndarray] | None): Output of DockTemplates.without() for the screenshot
-            the slots are from. The schemes of #40 need it, the others do not use it.
+            the slots are from. The schemes of #40 and #41 need it, the others do not use it.
 
     Returns:
         list[SchemeRecord]: One per slot.
@@ -973,7 +1008,8 @@ def run_scheme(scheme, images, read_all_again=False, detector=FIXED, templates=N
             if record.value > 0 and not check:
                 continue
             record.template = read_dock_template(image, templates, detector.glyph)
-            record.value = template_level(record.value, record.template, count(image, detector.glyph), check)
+            record.value = template_level(
+                record.value, record.template, count(image, detector.glyph), check, changes.min_score)
     return records
 
 

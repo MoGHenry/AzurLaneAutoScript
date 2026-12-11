@@ -44,6 +44,11 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
        the slots the templates add a wrong level on, and the dark Lv.104.
        The templates are cut from the dock cards as the runs cropped them, each screenshot read
        with templates that leave its own glyphs out.
+   17. The lowest score of #41: the two schemes of #40 and the two that add TEMPLATE_MIN_SCORE to them,
+       in the tables of 16 too. The slots that change between each pair, those right before and not after
+       listed, and the right and wrong template levels each of MIN_SCORE_BOUNDS keeps: on the slots
+       as they are, and with --perturb under each perturbation too, with the cards the templates of #40
+       add a wrong level on when 30 darker.
 
 The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
 the #29 sidebar, the dock and every later run are held out, only reported.
@@ -58,7 +63,8 @@ from module.level_ocr_test.dataset import (
     screenshot_of, split_of)
 from module.level_ocr_test.detection import (
     CHANGED_SCHEMES, CROP_MARGIN, DETECTORS, DOT_MAX_HEIGHT, DOT_MIN_TOP, FALLBACK_CONDITIONS, FIXED, NO_DASH,
-    OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, SchemeRecord, build_dock_templates, build_templates, count_digits,
+    OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, TEMPLATE_MIN_SCORE, SchemeRecord,
+    build_dock_templates, build_templates, count_digits,
     count_refined_digits, fallback_level, first_digits, get_reader, is_occupied, read_master, read_second,
     read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
@@ -1374,11 +1380,17 @@ def changes_section(results, perturbed):
 # Schemes of #40 and what they are read beside: the chosen scheme, and the scheme the templates are added to
 TEMPLATE_BASE = 'no_dash_refined_veto'
 TEMPLATE_SCHEMES = ('no_dash_refined_veto_template', 'no_dash_refined_veto_template_check')
-TEMPLATE_NAMES = (NO_DASH, TEMPLATE_BASE) + TEMPLATE_SCHEMES
+# Schemes of #41, each the scheme of TEMPLATE_SCHEMES at its place with TEMPLATE_MIN_SCORE
+MIN_SCORE_SCHEMES = ('no_dash_refined_veto_template_min', 'no_dash_refined_veto_template_check_min')
+TEMPLATE_NAMES = (NO_DASH, TEMPLATE_BASE) + TEMPLATE_SCHEMES + MIN_SCORE_SCHEMES
+# Lowest scores compared in the report of #41, TEMPLATE_MIN_SCORE in the middle
+MIN_SCORE_BOUNDS = (0.55, 0.60, 0.65, 0.70, 0.75)
 # Perturbations the dark Lv.104 is listed under, #29: both are in LIKELY
 DARK_104_PERTURBATIONS = ('-15', 'x-1')
 # Digits of a score list shown, the best first
 MAX_SCORES = 3
+# Perturbation the templates of #40 add wrong levels under that TEMPLATE_BASE has none of, Lv.76 as 41 or 81
+DARKER = '-30'
 
 
 def more_wrong_levels(chosen, rows):
@@ -1456,9 +1468,11 @@ def templates_section(results, perturbed, templates):
     lines = ['## Dock templates, #40', '',
              '`%s`, the chosen scheme, `%s`, and the two schemes that add the dock templates to it: '
              '`%s` takes the level of the templates for a dock card left at 0, if they read as many digits '
-             'as counted; `%s` also gives 0 for a level the templates read otherwise. Sidebar slots are read '
-             'as `%s` reads them.' % (NO_DASH, TEMPLATE_BASE, TEMPLATE_SCHEMES[0], TEMPLATE_SCHEMES[1],
-                                      TEMPLATE_BASE), '',
+             'as counted; `%s` also gives 0 for a level the templates read otherwise. `%s` and `%s`, #41, '
+             'are those two with the templates reading no level when a digit scores under %.2f. Sidebar slots '
+             'are read as `%s` reads them.' % (
+                 NO_DASH, TEMPLATE_BASE, TEMPLATE_SCHEMES[0], TEMPLATE_SCHEMES[1], MIN_SCORE_SCHEMES[0],
+                 MIN_SCORE_SCHEMES[1], TEMPLATE_MIN_SCORE, TEMPLATE_BASE), '',
              'Templates: the average grey glyph of each digit, cut with `refined_digit_runs()` from the dock cards '
              'as the runs cropped them, 62 px, not perturbed. Glyphs: %s. A screenshot is read with templates '
              'that leave out its own glyphs, at both widths and under every perturbation. The other screenshots '
@@ -1499,7 +1513,7 @@ def templates_section(results, perturbed, templates):
               'Each kind: what `%s` gives, what the templates read with the best %d scores of each digit, '
               'and the cards.' % (NO_DASH, NO_DASH, MAX_SCORES)]
     runs = [('0', results)] + [(perturbation.name, rows) for perturbation, rows in perturbed.items()]
-    for name in TEMPLATE_SCHEMES:
+    for name in TEMPLATE_SCHEMES + MIN_SCORE_SCHEMES:
         lines += ['', '`%s`:' % name, '']
         found = False
         for title, rows in runs:
@@ -1543,6 +1557,210 @@ def templates_section(results, perturbed, templates):
                     count_outputs([count_refined_digits(cell.image) for cell, _ in chosen]),
                     count_outputs([template_text(record) for _, record in chosen]),
                     count_outputs([record.value for _, record in chosen])))
+    return lines
+
+
+def template_reads(rows):
+    """
+    Args:
+        rows (list[tuple[Cell, SchemeRecord]]): Of a scheme that matches the templates on every dock card,
+            TEMPLATE_CHECK.
+
+    Returns:
+        tuple[list[float], list[float]]: TemplateReading.min_score of the cards the templates read
+            the right level on, and of those they read a wrong one on. A card they read no level on is in neither.
+    """
+    right = []
+    wrong = []
+    for cell, record in rows:
+        if record.template is None or record.template.level == 0:
+            continue
+        if record.template.level == cell.expected:
+            right.append(record.template.min_score)
+        else:
+            wrong.append(record.template.min_score)
+    return right, wrong
+
+
+def bound_counts(right, wrong, bound):
+    """
+    Args:
+        right (list[float]): Output of template_reads().
+        wrong (list[float]):
+        bound (float): A lowest score, as TEMPLATE_MIN_SCORE.
+
+    Returns:
+        tuple[int, int]: The right template levels the bound keeps, and the wrong ones it leaves.
+    """
+    kept = sum(1 for score in right if score >= bound)
+    remaining = sum(1 for score in wrong if score >= bound)
+    return kept, remaining
+
+
+RIGHT_LOST = 'right lost'
+RIGHT_GAINED = 'right gained'
+WRONG_REMOVED = 'wrong levels removed'
+WRONG_ADDED = 'wrong levels added'
+
+
+def outcome_changes(before, after):
+    """
+    Args:
+        before (list[tuple[Cell, SchemeRecord]]): Of one scheme, one value of run_all().
+        after (list[tuple[Cell, SchemeRecord]]): Of another over the same slots, in the same order.
+
+    Returns:
+        OrderedDict: Key RIGHT_LOST, RIGHT_GAINED, WRONG_REMOVED and WRONG_ADDED, value a list of
+            (cell, record before, record after): the slots right before and not after, the reverse,
+            and the same for a wrong level.
+    """
+    changes = OrderedDict((key, []) for key in (RIGHT_LOST, RIGHT_GAINED, WRONG_REMOVED, WRONG_ADDED))
+    for (cell, record), (_, other) in zip(before, after):
+        was = outcome(cell.expected, record.value)
+        now = outcome(cell.expected, other.value)
+        if was == now:
+            continue
+        if was == RIGHT:
+            changes[RIGHT_LOST].append((cell, record, other))
+        if now == RIGHT:
+            changes[RIGHT_GAINED].append((cell, record, other))
+        if was == WRONG_LEVEL:
+            changes[WRONG_REMOVED].append((cell, record, other))
+        if now == WRONG_LEVEL:
+            changes[WRONG_ADDED].append((cell, record, other))
+    return changes
+
+
+def score_range(scores):
+    """
+    Returns:
+        str: The least and the greatest of the scores, like '0.74 to 0.98', '-' if none.
+    """
+    if not scores:
+        return '-'
+    return '%.2f to %.2f' % (min(scores), max(scores))
+
+
+def min_score_section(results, perturbed):
+    """
+    The schemes of #41 beside the schemes of #40 they add TEMPLATE_MIN_SCORE to.
+
+    Args:
+        results (OrderedDict): Output of run_all() on the slots as they are.
+        perturbed (OrderedDict): Key a Perturbation, value the output of run_all() on the perturbed slots.
+            Empty without --perturb.
+    """
+    lines = ['## Lowest template score, #41', '',
+             'The score of a digit is the best its run has over the 10 templates, and the lowest score '
+             'of a template reading the least over its digits. With `%s` and `%s` a reading with a lowest score '
+             'under %.2f is no reading: `%s` and `%s` otherwise. The outcomes of the four are in the tables '
+             'of the section above.' % (MIN_SCORE_SCHEMES[0], MIN_SCORE_SCHEMES[1], TEMPLATE_MIN_SCORE,
+                                        TEMPLATE_SCHEMES[0], TEMPLATE_SCHEMES[1])]
+    runs = [('0', results)] + [(perturbation.name, rows) for perturbation, rows in perturbed.items()]
+    keys = (RIGHT_LOST, RIGHT_GAINED, WRONG_REMOVED, WRONG_ADDED)
+    if perturbed:
+        summed_over = ' Likely: summed over %s. All: over the %d perturbations run.' % (
+            ', '.join(LIKELY), len(perturbed))
+    else:
+        summed_over = ' Perturbations: not run, `--perturb`.'
+    lines += ['', 'Slots that change from the scheme of #40 to the one with the lowest score, %s.%s' % (
+        ' / '.join(keys), summed_over), '',
+              '| perturbation | %s |' % ' | '.join('`%s`' % name for name in MIN_SCORE_SCHEMES),
+              '| --- |' + ' --- |' * len(MIN_SCORE_SCHEMES)]
+    changes = OrderedDict()
+    for title, rows in runs:
+        for before, after in zip(TEMPLATE_SCHEMES, MIN_SCORE_SCHEMES):
+            changes[title, after] = outcome_changes(rows[before], rows[after])
+    totals = [('likely', [title for title, _ in runs if title in LIKELY]),
+              ('all', [title for title, _ in runs if title != '0'])]
+    for title, _ in runs:
+        counts = []
+        for name in MIN_SCORE_SCHEMES:
+            counts.append(' / '.join(str(len(changes[title, name][key])) for key in keys))
+        lines.append('| %s | %s |' % (title, ' | '.join(counts)))
+    for title, summed in totals:
+        if not summed:
+            continue
+        counts = []
+        for name in MIN_SCORE_SCHEMES:
+            counts.append(' / '.join(
+                str(sum(len(changes[run, name][key]) for run in summed)) for key in keys))
+        lines.append('| %s | %s |' % (title, ' | '.join(counts)))
+
+    lines += ['', '### Right slots the lowest score loses', '',
+              'Slots the scheme of #40 reads right and the one with the lowest score does not, as they are '
+              'and under %s. Each kind: the readings, what the templates read with the best %d scores '
+              'of each digit, and the cards.' % (', '.join(LIKELY), MAX_SCORES)]
+    for before, name in zip(TEMPLATE_SCHEMES, MIN_SCORE_SCHEMES):
+        lines += ['', '`%s`, from `%s`:' % (name, before), '']
+        found = False
+        for title, _ in runs:
+            if title != '0' and title not in LIKELY:
+                continue
+            lost = changes[title, name][RIGHT_LOST]
+            if not lost:
+                continue
+            found = True
+            lines.append('- %s: %d slots' % (title, len(lost)))
+            kinds = OrderedDict()
+            for cell, _, record in lost:
+                key = (cell.source, cell.expected, record.first, record.second, template_text(record),
+                       record.value)
+                kinds.setdefault(key, []).append((cell, record))
+            for (source, expected, first, second, text, value), slots in kinds.items():
+                cards = list(OrderedDict.fromkeys(card_of(cell) for cell, _ in slots))
+                lines.append('  - %s, Lv.%d, %d slots: first %r, second %r, templates %s, gives %d; scores %s; '
+                             'cards: %s' % (source, expected, len(slots), first, second, text, value,
+                                            template_scores(slots[0][1]), ', '.join(cards)))
+        if not found:
+            lines.append('- none')
+
+    darker = [rows for title, rows in runs if title == DARKER]
+    if darker:
+        rows = darker[0]
+        added = more_wrong_levels(rows[TEMPLATE_BASE], rows[TEMPLATE_SCHEMES[0]])
+        added_cells = set(id(cell) for cell, _, _ in added)
+        lines += ['', '### Wrong levels of the templates at %s' % DARKER, '',
+                  'The %d slots `%s` gives a wrong level and `%s` does not at %s, by level: '
+                  'what each reading gives them, and what the templates read with their lowest scores.' % (
+                      len(added), TEMPLATE_SCHEMES[0], TEMPLATE_BASE, DARKER), '',
+                  '| level | slots | reading | first | second | templates | lowest score | gives |',
+                  '| --- | --- | --- | --- | --- | --- | --- | --- |']
+        for expected in sorted(set(cell.expected for cell, _, _ in added)):
+            for name in TEMPLATE_NAMES:
+                slots = [(cell, record) for cell, record in rows[name]
+                         if id(cell) in added_cells and cell.expected == expected]
+                lowest = [record.template.min_score for _, record in slots
+                          if record.template is not None and record.template.min_score is not None]
+                lines.append('| %d | %d | %s | %s | %s | %s | %s | %s |' % (
+                    expected, len(slots), name,
+                    count_outputs([repr(record.first) for _, record in slots]),
+                    count_outputs([repr(record.second) for _, record in slots]),
+                    count_outputs([template_text(record) for _, record in slots]),
+                    score_range(lowest),
+                    count_outputs([record.value for _, record in slots])))
+
+    lines += ['', '### Lowest scores compared', '',
+              'The template readings alone, of `%s`, which matches the templates on every dock card: '
+              'a reading is right if its level is the level of the card, wrong if it is another, and left out '
+              'if the templates read no level. For each lowest score, the right readings it keeps and '
+              'the wrong ones it leaves. Likely and all as in the first table.' % TEMPLATE_SCHEMES[1], '',
+              '| slots | right | their lowest scores | wrong | their lowest scores | %s |' % ' | '.join(
+                  '%.2f' % bound for bound in MIN_SCORE_BOUNDS),
+              '| --- | --- | --- | --- | --- |' + ' --- |' * len(MIN_SCORE_BOUNDS)]
+    for title, summed in [('0', ['0'])] + totals:
+        if not summed:
+            continue
+        right = []
+        wrong = []
+        for run, rows in runs:
+            if run in summed:
+                run_right, run_wrong = template_reads(rows[TEMPLATE_SCHEMES[1]])
+                right += run_right
+                wrong += run_wrong
+        counts = ['%d / %d' % bound_counts(right, wrong, bound) for bound in MIN_SCORE_BOUNDS]
+        lines.append('| %s | %d | %s | %d | %s | %s |' % (
+            title, len(right), score_range(right), len(wrong), score_range(wrong), ' | '.join(counts)))
     return lines
 
 
@@ -1629,6 +1847,7 @@ def main():
     sections.append(fallback_section(results, kinds, perturbed))
     sections.append(changes_section(results, perturbed))
     sections.append(templates_section(results, perturbed, templates))
+    sections.append(min_score_section(results, perturbed))
     for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)
