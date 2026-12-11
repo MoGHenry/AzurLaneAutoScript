@@ -36,6 +36,10 @@ _Avoid_: war archives (作战档案), which is the permanent replay of old event
 One picture of the cloud phone's current screen that the GUI takes itself, through adb `screencap`, and shows on the overview page for 10 seconds. It works while the scheduler is stopped or Alas is stuck, and writes nothing to disk. It comes from the fork-only branch `add/gui-screen-peek-42`.
 _Avoid_: screenshot, which is the frame Alas takes to recognise the game
 
+**Resource record** (资源记录):
+The oil and coin amounts Alas last read from the game, kept per instance for the GUI's overview page to show. It is as old as the last read, since Alas writes it only when a task reads those amounts for its own use. In code it is `resource_record`; it comes from the fork-only branch `add/gui-screen-peek-42`.
+_Avoid_: balance, dashboard
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
