@@ -8,6 +8,7 @@ import module.config.server as server
 from module.base.timer import Timer
 from module.base.utils import color_similar, get_color
 from module.campaign.assets import OCR_COIN, OCR_EVENT_PT, OCR_OIL, OCR_OIL_CHECK
+from module.config.resource_record import record_resource
 from module.logger import logger
 from module.ocr.ocr import Digit, Ocr
 from module.ui.ui import UI
@@ -81,6 +82,9 @@ class CampaignStatus(UI):
             if amount >= 100:
                 break
 
+        # Same limit as the loop above, a smaller amount is taken as a wrong OCR result
+        if amount >= 100:
+            record_resource(self.config.config_name, 'Coin', amount)
         return amount
 
     def _get_oil(self):
@@ -101,7 +105,11 @@ class CampaignStatus(UI):
             logger.warning(f'Unexpected OCR_OIL_CHECK color')
             ocr = Digit(OCR_OIL, name='OCR_OIL', letter=(247, 247, 247), threshold=128)
 
-        return ocr.ocr(self.device.image)
+        amount = ocr.ocr(self.device.image)
+        # Same limit as get_oil(), a smaller amount is taken as a wrong OCR result
+        if amount >= 100:
+            record_resource(self.config.config_name, 'Oil', amount)
+        return amount
 
     def get_oil(self, skip_first_screenshot=True):
         """

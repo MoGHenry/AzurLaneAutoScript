@@ -3034,7 +3034,8 @@
       "CheckUpdate": "アップデータチェック",
       "ClickToUpdate": "アップデータ実行",
       "RetryUpdate": "アップデータ再試行",
-      "CancelUpdate": "アップデータ中止"
+      "CancelUpdate": "アップデータ中止",
+      "Peek": "画面確認"
     },
     "Toast": {
       "DisableTranslateMode": "クリックして翻訳モードを中止します",
@@ -3065,7 +3066,9 @@
       "Running": "実行中",
       "Pending": "隊列中",
       "Waiting": "Waiting",
-      "NoTask": "No Task"
+      "NoTask": "No Task",
+      "Oil": "燃料",
+      "Coin": "資金"
     },
     "AddAlas": {
       "PopupTitle": "新しいコンフィグを追加",
