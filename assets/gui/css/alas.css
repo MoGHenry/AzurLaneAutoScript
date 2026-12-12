@@ -403,9 +403,70 @@ pre.rich-traceback-code {
     justify-content: space-between;
 }
 
+#pywebio-scope-scheduler-bar-btns,
 #pywebio-scope-log-bar-btns {
     display: grid;
     grid-auto-flow: column;
+}
+
+#pywebio-scope-scheduler-bar-btns {
+    flex-shrink: 0;
+}
+
+#pywebio-scope-scheduler-bar-btns .btn {
+    white-space: nowrap;
+}
+
+/* One resource a line, the bar is too narrow for both beside the buttons */
+#pywebio-scope-overview_resource {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: .5rem;
+    align-items: baseline;
+    margin: auto .5rem auto;
+    line-height: 1.25;
+}
+
+*[style*="--overview-resource-name--"] {
+    font-size: 0.875rem;
+    color: darkgrey;
+    margin: 0 !important;
+}
+
+*[style*="--overview-resource-amount--"] {
+    font-size: 1rem;
+    margin: 0 !important;
+}
+
+/* Screen peek, hidden until JS_SCREEN_PEEK_SHOW puts an image in */
+#pywebio-scope-peek {
+    display: none;
+    margin: 0.3125rem;
+}
+
+.peek-thumbnail {
+    display: block;
+    width: 100%;
+    cursor: zoom-in;
+}
+
+.peek-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.85);
+    cursor: zoom-out;
+}
+
+.peek-overlay img {
+    max-width: 100%;
+    max-height: 100%;
 }
 
 #pywebio-scope-log {

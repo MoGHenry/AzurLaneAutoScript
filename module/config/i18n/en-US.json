@@ -3034,7 +3034,8 @@
       "CheckUpdate": "Check update",
       "ClickToUpdate": "Click to update",
       "RetryUpdate": "Retry update",
-      "CancelUpdate": "Cancel update"
+      "CancelUpdate": "Cancel update",
+      "Peek": "Peek"
     },
     "Toast": {
       "DisableTranslateMode": "Click here to disable translate mode",
@@ -3065,7 +3066,9 @@
       "Running": "Running",
       "Pending": "Pending",
       "Waiting": "Waiting",
-      "NoTask": "No Task"
+      "NoTask": "No Task",
+      "Oil": "Oil",
+      "Coin": "Coin"
     },
     "AddAlas": {
       "PopupTitle": "Add new config",

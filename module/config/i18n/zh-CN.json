@@ -3034,7 +3034,8 @@
       "CheckUpdate": "检查更新",
       "ClickToUpdate": "进行更新",
       "RetryUpdate": "重试更新",
-      "CancelUpdate": "取消更新"
+      "CancelUpdate": "取消更新",
+      "Peek": "看屏"
     },
     "Toast": {
       "DisableTranslateMode": "点击这里关闭翻译模式",
@@ -3065,7 +3066,9 @@
       "Running": "运行中",
       "Pending": "队列中",
       "Waiting": "等待中",
-      "NoTask": "无任务"
+      "NoTask": "无任务",
+      "Oil": "石油",
+      "Coin": "金币"
     },
     "AddAlas": {
       "PopupTitle": "添加新配置",
