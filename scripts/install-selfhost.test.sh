@@ -79,7 +79,7 @@ check "first run: AutoUpdate is on" "true" "$(setting AutoUpdate)"
 check "first run: the GUI's password is the env file's" "'$password'" "$(setting Password)"
 check "first run: the GUI listens on every address inside the container" "0.0.0.0" "$(setting WebuiHost)"
 check "first run: the GUI is in Chinese" "zh-CN" "$(setting Language)"
-check "first run: Alas restarts for updates at 05:30, after the deploy rebuild" "05:30" "$(setting AutoRestartTime)"
+check "first run: Alas restarts for updates at 17:30, after the deploy rebuild" "17:30" "$(setting AutoRestartTime)"
 check "first run: the GUI starts the instance alas when it starts, after a boot too" "'[\"alas\"]'" "$(setting Run)"
 check "first run: the compose file is started on the checkout, without the tunnel" \
   "ALAS_DIR=$SELFHOST_DIR TUNNEL_TOKEN= compose -f $checkout/selfhost/compose.yaml up -d" "$(cat "$FAKE_DOCKER_LOG")"

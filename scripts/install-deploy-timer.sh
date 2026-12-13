@@ -5,7 +5,7 @@
 #   scripts/install-deploy-timer.sh
 #
 # It writes alas-deploy-rebuild.service and .timer to ~/.config/systemd/user, enables the timer, and turns on lingering
-# for this user, so the timer runs after a boot with nobody logged in. The timer fires at 05:00, or at the next boot
+# for this user, so the timer runs after a boot with nobody logged in. The timer fires at 17:00, or at the next boot
 # when the machine was off then (Persistent=). The service waits up to five minutes for github.com to resolve, since
 # after a boot the network may not be up yet, and runs the rebuild either way: its failure then notifies Henry.
 #
@@ -43,7 +43,7 @@ cat >"$units/alas-deploy-rebuild.timer" <<EOF
 Description=Rebuild the fork's deploy branch daily
 
 [Timer]
-OnCalendar=*-*-* 05:00:00
+OnCalendar=*-*-* 17:00:00
 Persistent=true
 
 [Install]

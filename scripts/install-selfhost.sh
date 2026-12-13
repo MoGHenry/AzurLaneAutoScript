@@ -11,7 +11,7 @@
 #      never this one, since Alas resets it hard on each update;
 #   3. writes the checkout's config/deploy.yaml, from upstream's docker template the first time: the fork's
 #      repository and deploy branch, AutoUpdate on, the password, the GUI on 0.0.0.0 inside the container (compose
-#      publishes it on 127.0.0.1 only), in Chinese, restarting for updates at 05:30, after the 05:00 deploy
+#      publishes it on 127.0.0.1 only), in Chinese, restarting for updates at 17:30, after the 17:00 deploy
 #      rebuild, and running the instance alas whenever the GUI starts, after a boot too: Run names alas alone, so an
 #      instance added there in the GUI goes on a rerun. The GUI reads Run when it starts, and again when it restarts
 #      itself after an update, so a change to it waits for one of those. Its other settings are left as they are.
@@ -82,7 +82,7 @@ set_key AutoUpdate true
 set_key Password "$(yaml_quote "${henry:-$password}")"
 set_key WebuiHost 0.0.0.0
 set_key Language zh-CN
-set_key AutoRestartTime 05:30
+set_key AutoRestartTime 17:30
 set_key Run "'[\"alas\"]'"
 
 tunnel=$(sed -nE 's/^TUNNEL_TOKEN=//p' "$env_file")
