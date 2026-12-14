@@ -21,6 +21,9 @@ Alas:
       - OldRetire
     Restart:
       - Scheduler
+    MailStorage:
+      - Scheduler
+      - MailStorage
 
 # ==================== Farm ====================
 

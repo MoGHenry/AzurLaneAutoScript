@@ -50,6 +50,10 @@
       "name": "再起動設定",
       "help": ""
     },
+    "MailStorage": {
+      "name": "メール貯蔵庫取り出し",
+      "help": ""
+    },
     "Main": {
       "name": "メイン海域",
       "help": ""
@@ -709,6 +713,20 @@
       "help": "OldRetire.RetireAmount.help",
       "retire_all": "retire_all",
       "retire_10": "retire_10"
+    }
+  },
+  "MailStorage": {
+    "_info": {
+      "name": "メール貯蔵庫取り出し",
+      "help": "メールの貯蔵庫から取り出す数量、0 なら取り出さない。取り出した後、このタスクは自動で無効になり、数量はそのまま残る"
+    },
+    "Oil": {
+      "name": "燃料を取り出す",
+      "help": ""
+    },
+    "Coin": {
+      "name": "資金を取り出す",
+      "help": ""
     }
   },
   "Campaign": {

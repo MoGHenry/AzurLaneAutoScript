@@ -166,6 +166,10 @@ class AzurLaneAutoScript:
         from module.handler.login import LoginHandler
         LoginHandler(self.config, device=self.device).app_restart()
 
+    def mail_storage(self):
+        from module.mail_storage.mail_storage import MailStorage
+        MailStorage(config=self.config, device=self.device).run()
+
     def start(self):
         from module.handler.login import LoginHandler
         LoginHandler(self.config, device=self.device).app_start()
