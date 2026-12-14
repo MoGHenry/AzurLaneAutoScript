@@ -40,6 +40,10 @@ _Avoid_: screenshot, which is the frame Alas takes to recognise the game
 The oil and coin amounts Alas last read from the game, kept per instance for the GUI's overview page to show. It is as old as the last read, since Alas writes it only when a task reads those amounts for its own use. In code it is `resource_record`; it comes from the fork-only branch `add/gui-screen-peek-42`.
 _Avoid_: balance, dashboard
 
+**Mail storage** (貯蔵庫):
+The mailbox's second sidebar, under メール and above 保管庫, where the oil and coins sent by mail wait until the player takes them out. Each has a stock, such as `91800/600000`, and an amount field the game cuts down to what fits under a holding cap of 25000 oil or 600000 coins, not the MAX shown in the header. A withdrawal asks for 確定 and then only shows a toast, 「資源を取り出しました」.
+_Avoid_: mail sidebar, 第二个侧栏
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
