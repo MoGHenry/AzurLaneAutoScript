@@ -1,6 +1,5 @@
 from module.base.timer import Timer
 from module.config.resource_record import record_coin, record_oil
-from module.exception import RequestHumanTakeover
 from module.logger import logger
 from module.mail_storage.assets import *
 from module.notify import handle_notify
@@ -94,18 +93,18 @@ class MailStorage(UI):
     def storage_read_header(self, skip_first_screenshot=True):
         """
         Returns:
-            dict[str, int]: Amounts held. 0 if the header is not loaded in 3s.
+            dict[str, int]: Amounts held, or None if any of them reads 0 for 3s
 
         Pages:
             in: storage
         """
-        header = {'Oil': 0, 'Coin': 0}
+        header = None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=3):
             header = self.read_header()
             if header['Oil'] > 0 and header['Coin'] > 0:
                 return header
         logger.warning(f'Header not loaded: {header}')
-        return header
+        return None
 
     def storage_input(self, oil, coin):
         """
@@ -114,7 +113,8 @@ class MailStorage(UI):
             coin (int):
 
         Returns:
-            bool: If MAIL_STORAGE_WITHDRAW can be clicked after the input
+            bool: True if MAIL_STORAGE_WITHDRAW can be clicked after the input,
+                False if it is grey, None if neither shows in 10s
 
         Raises:
             RequestHumanTakeover: If input_text failed 5 times
@@ -145,7 +145,7 @@ class MailStorage(UI):
             else:
                 disabled.clear()
         logger.warning('Wait withdraw button timeout')
-        return False
+        return None
 
     def storage_withdraw(self, skip_first_screenshot=True):
         """
@@ -200,12 +200,14 @@ class MailStorage(UI):
 
     def task_failed(self, content):
         """
-        Disable this task and push a notification, so the scheduler goes on with other tasks.
+        Go back to page_main, disable this task and push a notification,
+        so the scheduler goes on with other tasks.
 
         Args:
             content (str): One sentence in Chinese, which step failed and the settings
         """
         logger.warning(f'MailStorage failed: {content}')
+        self.ui_goto_main()
         self.config.Scheduler_Enable = False
         handle_notify(
             self.config.Error_OnePushConfig,
@@ -218,39 +220,40 @@ class MailStorage(UI):
         coin = self.config.MailStorage_Coin
         logger.attr('MailStorage_Oil', oil)
         logger.attr('MailStorage_Coin', coin)
-        settings = f'石油 {oil}，金币 {coin}。'
+        summary = f'石油 {oil}，金币 {coin}。'
 
         if oil <= 0 and coin <= 0:
             logger.info('Both oil and coin to withdraw are 0, nothing to do')
-            self.task_failed(f'提取石油和提取金币都是 0，没有进邮箱；{settings}')
+            self.task_failed(f'提取石油和提取金币都是 0，没有进邮箱；{summary}')
             return
 
         self.ui_goto(page_mail)
         if not self.storage_enter():
-            self.ui_goto_main()
-            self.task_failed(f'没进到貯蔵庫；{settings}')
+            self.task_failed(f'没进到貯蔵庫；{summary}')
+            return
+        before = self.storage_read_header()
+        if before is None:
+            self.task_failed(f'貯蔵庫页头的持有量没读出来；{summary}')
+            return
+        logger.attr('Before', before)
+
+        # Every path from here disables this task.
+        # Disable it before the input, which raises RequestHumanTakeover and stops Alas,
+        # so it won't withdraw again after a restart.
+        self.config.Scheduler_Enable = False
+        enabled = self.storage_input(oil, coin)
+        if enabled is None:
+            self.task_failed(f'填数后认不出『取り出す』是蓝是灰；{summary}')
             return
 
         setting = {'Oil': oil, 'Coin': coin}
-        before = self.storage_read_header()
-        logger.attr('Before', before)
-        try:
-            enabled = self.storage_input(oil, coin)
-        except RequestHumanTakeover:
-            # Alas stops after this, it must not withdraw again after a restart
-            logger.error('Input failed, disable MailStorage')
-            self.config.Scheduler_Enable = False
-            raise
-
         if enabled:
             if not self.storage_withdraw():
-                self.ui_goto_main()
-                self.task_failed(f'点『取り出す』后『情報』窗没出来；{settings}')
+                self.task_failed(f'点『取り出す』后『情報』窗没出来；{summary}')
                 return
             after = self.storage_confirm(setting, before)
             if after is None:
-                self.ui_goto_main()
-                self.task_failed(f'点『確定』后页头持有量一直没变；{settings}')
+                self.task_failed(f'点『確定』后页头持有量一直没变；{summary}')
                 return
             logger.attr('After', after)
             got = {name: after[name] - before[name] for name in setting}
@@ -260,16 +263,13 @@ class MailStorage(UI):
             elif result == WITHDRAW_SHORT:
                 logger.warning(f'Withdrawn less than set: {got}, set: {setting}')
             else:
-                self.ui_goto_main()
-                self.task_failed(f'点『確定』后页头持有量没有增加；{settings}')
+                self.task_failed(f'点『確定』后页头持有量没有增加；{summary}')
                 return
-            record_oil(self.config.config_name, after['Oil'])
-            record_coin(self.config.config_name, after['Coin'])
         else:
             logger.warning(f'Withdraw button is grey, nothing to withdraw, set: {setting}')
-            record_oil(self.config.config_name, before['Oil'])
-            record_coin(self.config.config_name, before['Coin'])
+            after = before
 
+        record_oil(self.config.config_name, after['Oil'])
+        record_coin(self.config.config_name, after['Coin'])
         self.ui_goto_main()
-        self.config.Scheduler_Enable = False
         self.config.task_stop()
