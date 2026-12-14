@@ -44,6 +44,10 @@ _Avoid_: balance, dashboard
 The mailbox's second sidebar, under メール and above 保管庫, where the oil and coins sent by mail wait until the player takes them out. Each has a stock, such as `91800/600000`, and an amount field the game cuts down to what fits under a holding cap, worked out as 25000 oil and 600000 coins on 2026-12-14 and shown nowhere, not the MAX shown in the header. A withdrawal asks for 確定 and then only shows a toast, 「資源を取り出しました」.
 _Avoid_: mail sidebar, 第二个侧栏
 
+**Sprint** (冲刺):
+One exercise refresh point, from Friday 18:00 to Sunday 18:00 of an exercise period's last days, that Henry picks for the `Exercise` task: a few minutes before it, Alas fights the attempts it has kept, and as soon as it passes, the ones the refresh adds. A period can have several; they replace the single window that upstream's `ExerciseStrategy` offers.
+_Avoid_: admiral trial window, 冲刺期 (a sprint is a moment, not a span)
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
