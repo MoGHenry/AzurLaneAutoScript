@@ -41,7 +41,7 @@ The oil and coin amounts Alas last read from the game, kept per instance for the
 _Avoid_: balance, dashboard
 
 **Mail storage** (貯蔵庫):
-The mailbox's second sidebar, under メール and above 保管庫, where the oil and coins sent by mail wait until the player takes them out. Each has a stock, such as `91800/600000`, and an amount field the game cuts down to what fits under a holding cap of 25000 oil or 600000 coins, not the MAX shown in the header. A withdrawal asks for 確定 and then only shows a toast, 「資源を取り出しました」.
+The mailbox's second sidebar, under メール and above 保管庫, where the oil and coins sent by mail wait until the player takes them out. Each has a stock, such as `91800/600000`, and an amount field the game cuts down to what fits under a holding cap, worked out as 25000 oil and 600000 coins on 2026-12-14 and shown nowhere, not the MAX shown in the header. A withdrawal asks for 確定 and then only shows a toast, 「資源を取り出しました」.
 _Avoid_: mail sidebar, 第二个侧栏
 
 **Smoke test**:
