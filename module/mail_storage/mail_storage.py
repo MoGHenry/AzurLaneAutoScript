@@ -77,15 +77,19 @@ class MailStorage(UI):
             bool: If entered
 
         Pages:
-            in: page_mail
+            in: page_main or page_mail
             out: storage
         """
         logger.info('Storage enter')
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=10):
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
             if self.is_in_storage():
                 logger.info('Storage entered')
                 return True
             if self.appear_then_click(MAIL_STORAGE_ENTRANCE, offset=(20, 20), interval=3):
+                continue
+            # Not ui_goto(page_mail), MAIL_CHECK matches the JP mail page at 0.85 and appear() needs more.
+            # Enter from page_main as MailWhite does.
+            if self.ui_main_appear_then_click(page_mail, interval=3):
                 continue
         logger.warning('Storage enter timeout')
         return False
@@ -227,7 +231,7 @@ class MailStorage(UI):
             self.task_failed(f'提取石油和提取金币都是 0，没有进邮箱；{summary}')
             return
 
-        self.ui_goto(page_mail)
+        self.ui_goto_main()
         if not self.storage_enter():
             self.task_failed(f'没进到貯蔵庫；{summary}')
             return
