@@ -87,7 +87,7 @@ class MailStorage(UI):
                 return True
             if self.appear_then_click(MAIL_STORAGE_ENTRANCE, offset=(20, 20), interval=3):
                 continue
-            # Not ui_goto(page_mail), MAIL_CHECK matches the JP mail page at 0.85 and appear() needs more.
+            # Not ui_goto(page_mail), MAIL_CHECK matches the JP mail page at 0.8497 and appear() needs above 0.85.
             # Enter from page_main as MailWhite does.
             if self.ui_main_appear_then_click(page_mail, interval=3):
                 continue
