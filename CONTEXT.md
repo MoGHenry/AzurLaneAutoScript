@@ -53,10 +53,38 @@ One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the p
 
 - **Rebuild now**, say for a PR just opened: `systemctl --user start alas-deploy-rebuild.service`, then `journalctl --user -u alas-deploy-rebuild.service -n 50` for what it did.
 - **Drop a kept PR** when Henry says so: delete its line from `.claude/deploy-keep.local.txt` in the shared checkout, and rebuild. Keeping it needs nothing.
-- **Add a fork-only branch**: push the branch, from `upstream/master`, to the fork, write its name on a line of `.claude/deploy-fork-only.local.txt` in the shared checkout, and rebuild. **Drop it**: delete the line, and rebuild. A listed branch the fork lacks fails the rebuild.
+- **Add a fork-only branch**: push the branch to the fork, from `upstream/master`, or from the fork-only branch whose code it uses ("Fork-only branches"), write its name on a line of `.claude/deploy-fork-only.local.txt` in the shared checkout, below any branch it comes from, and rebuild. **Drop it**: delete the line, and rebuild. A listed branch the fork lacks fails the rebuild. Either way, its entry in "Fork-only branches" changes in the same turn.
 - A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR or the fork branch. Fix it on that branch, merging `upstream/master` in and regenerating what it generates, then rebuild.
 
 Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
+
+## Fork-only branches
+
+What the branches on the fork-only list give the Phone Alas beyond upstream. A worktree cut from `upstream/master` holds none of it, so read this before a spec, a ticket or a new branch: when the work reads, extends or sits beside something here, the issue names that branch, and the new branch is cut from it, as `add/mail-storage-48` is cut from `add/gui-screen-peek-42`.
+
+Look these up rather than copy them here, since they change with each rebuild:
+
+- What `deploy` carries now: the keep list and the fork-only list, in the order the rebuild merges them, then `git log --oneline upstream/master..origin/deploy`; the rebuild's last run in `journalctl --user -u alas-deploy-rebuild.service -n 50`.
+- A branch's files: `git diff --stat upstream/master...origin/<branch>`; one of them: `git show origin/<branch>:<path>`. Its decisions and test results: its issue's comments.
+
+Each entry holds what the diff does not say: what other work can use, what the branch comes from, and the lessons its sessions paid for. A session that adds a branch, gives one something other work can use, learns a lesson on one, or drops one, rewrites its entry in the same turn, committed on `agents` (`docs/agents/sessions.md`, "Agent config changes").
+
+**`opt/droidcast-on-device-13`** (#13), from `upstream/master`:
+- DroidCast skips the adb forward and reads port 53516 on loopback while `ALAS_ON_DEVICE` is set, which the phone's `chroot.sh` does ("Phone Alas").
+- Nothing for other work to use. It leaves the list when Alas leaves the phone.
+
+**`add/gui-screen-peek-42`** (#42), from `upstream/master`:
+- **Screen peek** on the GUI overview, and the **resource record** behind its oil and coin: `record_oil(config_name, amount)` and `record_coin(...)` in `module/config/resource_record.py`, which skip amounts below 100 as misread, and `read_resource(config_name)`. Already recorded from `CampaignStatus._get_oil` and `get_coin`, the shops, gacha, meowfficer, the supply pack, the event shop, Reward (`reward_record_resource`, JP's white 主界面 only) and Research (`research_record_resource`).
+- A task that reads or changes oil or coin calls `record_oil` / `record_coin`, and so comes from this branch.
+- The record is `config/<instance>.resource.yaml`: the GUI lists every `config/<name>.<x>.json` as a mod's instance.
+- On JP's white 主界面, Shipyard's `MAIN_OCR_COIN` (`letter=(255, 255, 255)`) reads 50994 as 91, so Shipyard records no coin there; Reward reads the same area right with `letter=(201, 201, 201)`.
+- Its GUI texts `Gui.Button.Peek`, `Gui.Overview.Oil` and `Gui.Overview.Coin` are in the i18n files but not in `module/config/argument/gui.yaml`, so `config_updater` run on this branch drops them. `add/mail-storage-48` adds them to `gui.yaml` (`7de7729a5`): cherry-pick that commit before regenerating here.
+
+**`add/mail-storage-48`** (#48, #49, #50), from `add/gui-screen-peek-42`, listed below it:
+- Task `MailStorage` (邮箱物资提取), one-shot, after `Restart` in the Alas menu and in `SCHEDULER_PRIORITY`: takes the set oil and coin out of **mail storage**, records them, turns itself off, and on a failure goes to 主界面, turns itself off and notifies through `Error_OnePushConfig`. Code in `module/mail_storage/`; its images, cut on JP, are in `assets/cn/mail_storage/`, which every server falls back to.
+- A rebuild conflict in `add/gui-screen-peek-42` is fixed there first, then merged into this branch.
+- Upstream's JP `MAIL_CHECK` scores 0.8497 on JP's mail page, and `appear()` needs above 0.85, so `ui_goto(page_mail)` never arrives on JP. Enter from 主界面 with `ui_main_appear_then_click(page_mail)`, as upstream's `MailWhite` does.
+- The mail page's header holds oil and coin at other places than `OCR_OIL` / `OCR_COIN`, so `get_oil()` reads nothing there: `MailStorage.read_header` reads them with `letter=(201, 201, 201)`.
 
 ## Phone Alas
 
@@ -123,6 +151,7 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript alas:py37 \
 - Merging `upstream/master` into `agents` brings upstream's new and changed tests back, as modify/delete conflicts or new files: delete them again.
 - `@image(...)` tests read golden screenshots from `collection/`, gitignored and unshared, and fail with `ScreenshotNotFound` without them. A smoke test's `log/smoke_last.png` is a ready one.
 - Upstream runs no CI.
+- A screenshot test for one server sets `server.server` first, then calls `resource_release()` on each `Button` it matches, before and after: a `Button` keeps the file and area of the server it was first read on, and modules read some at import. A `Digit` takes the OCR model of the server it is built under, so build one inside the method that reads, as `_get_oil` does.
 - The container runs as root, so what it writes into the worktree (`__pycache__`, `log/`, `config/`) is root-owned, and `git worktree remove` then fails with Permission denied. Before removing the worktree, chown it back from a container: `docker run --rm -v "$PWD":/w alas:py37 chown -R "$(id -u):$(id -g)" /w`.
 
 ## In-game testing
@@ -155,6 +184,7 @@ Reproduce the bug's path instead of the smoke test where the issue gives one; th
 
 **Gotchas.**
 
+- To run one task alone from an instance built on `config/template.json`, call `config.bind('<Task>')` then `.run('<task>')`: `.loop()` also runs the always-on tasks (Commission, Research, Reward), and `.run()` without the bind reads the task's settings as their defaults. `.run('goto_main')` starts a closed game and logs in.
 - `adb shell` reads stdin: in a command fed a script on stdin, such as the smoke test through `docker exec -i`, an `adb shell` before `python -` swallows the script and Python runs nothing. Use `adb shell -n` there.
 - The phone's foreground falls back to the hosted Alas's GUI, in `com.mmbox.xbrowser`, when Henry leaves the game. Alas then sees no known page and ends with `GameNotRunningError: Game died`. Bring the game forward first: `adb shell monkey -p com.YoStarJP.AzurLane -c android.intent.category.LAUNCHER 1`.
 - Use the `uiautomator2` screenshot method: 0.7–2.2 s a frame over the public link, against 2.3 s for `DroidCast_raw` and 3.9 s for `ADB_nc`. The cost is the transfer, not the capture (0.2 s on the device).

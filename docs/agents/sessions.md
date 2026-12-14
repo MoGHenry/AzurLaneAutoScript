@@ -44,6 +44,8 @@ git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> upstream/<bas
 
 `<checkout>` is the shared checkout's top directory, the parent of the `.git` that `git rev-parse --path-format=absolute --git-common-dir` prints from any worktree. EnterWorktree enters a path under `<checkout>/.claude/worktrees/` without a prompt, so the worktree goes there; `.git/info/exclude` keeps it out of `git status` (`CLAUDE.md`, "Setup"). Enter it with EnterWorktree's `path`.
 
+A branch for the Phone Alas alone, never offered upstream, is a fork-only branch instead: it comes from `upstream/master`, or from the fork-only branch whose code it uses. Before cutting any branch, and before writing a spec or tickets, read `CONTEXT.md`, "Fork-only branches": the worktree holds none of their code, decisions or lessons. A session that adds a fork-only branch, gives one something other work can use, learns a lesson on one, or drops one, rewrites that branch's entry there before it ends, as an agent config change.
+
 The worktree has none of the agent config, since upstream's branches lack it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
 
 - The branch is `<type>/<slug>-<n>`: the change's kind in lower case (`fix`, `add`, `opt`, `refactor`), a short name and the fork issue's number, such as `fix/island-recipe-scroll-12`. Each issue has one branch and one PR.

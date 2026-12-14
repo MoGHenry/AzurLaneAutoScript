@@ -41,3 +41,4 @@ Review code with `/code-review`, this repo's skill, before the PR. It reads thes
 - Glossary and ADRs: `docs/agents/domain.md`
 - Sessions (which issue, taking it, its worktree, branch, testing and upstream PR, agent config changes, prompts): `docs/agents/sessions.md`
 - Testing: which tests to write and run, in-game tests, the cloud phone and the hosted Alas: `CONTEXT.md`
+- Fork-only branches: what each one adds, what new work should come from, their lessons, and what `deploy` carries: `CONTEXT.md`, "Fork-only branches"
