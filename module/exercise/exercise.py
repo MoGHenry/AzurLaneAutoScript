@@ -1,7 +1,10 @@
 from datetime import timedelta
+
+import module.config.server as server
 from module.config.utils import get_server_last_update
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
+from module.exercise.rank_choice import rank_choice_order, read_exercise_page
 from module.logger import logger
 from module.ocr.ocr import Digit, Ocr, OcrYuv
 from module.ui.page import page_exercise
@@ -153,6 +156,69 @@ class Exercise(ExerciseCombat):
                     method = "max_exp"
                     threshold = 0
 
+    def _exercise_choose_mode(self):
+        """
+        Exercise once by Exercise_OpponentChooseMode, as upstream does.
+
+        Returns:
+            bool: True if success to defeat one opponent. False if failed to defeat any opponent and refresh exhausted.
+        """
+        if self.config.Exercise_OpponentChooseMode == "easiest_else_exp":
+            return self._exercise_easiest_else_exp()
+        else:
+            return self._exercise_once()
+
+    def _get_rank_choice_order(self):
+        """
+        Read ranks and main power on page_exercise, and order the opponents by rank choice.
+        Reread 3 times if a rank is unreadable.
+
+        Returns:
+            list[int]: Opponent index, such as [1, 2, 0, 3]. None if ranks are unreadable.
+        """
+        for n in range(4):
+            # Take a new screenshot, opponents may have just changed after a combat or a refresh
+            self.device.screenshot()
+            self_score, self_rank, ranks, powers = read_exercise_page(self.device.image)
+            logger.attr('Self_score', self_score)
+            logger.attr('Self_rank', self_rank)
+            for index in range(4):
+                logger.attr(f'OPPONENT_{index}', f'rank {ranks[index]}, main power {powers[index]}')
+            order = rank_choice_order(self_rank=self_rank, ranks=ranks, powers=powers)
+            if order is not None:
+                logger.attr('Rank_choice_order', order)
+                return order
+            logger.warning(f'Unreadable rank, read {n + 1}')
+
+        logger.warning('Rank still unreadable after 3 rereads')
+        return None
+
+    def _exercise_rank_choice(self):
+        """
+        Attack opponents by rank choice. After a low HP retreat, attack the next one.
+        Refresh opponents only when all 4 failed.
+        If ranks are unreadable, this exercise falls back to Exercise_OpponentChooseMode.
+
+        Returns:
+            bool: True if success to defeat one opponent. False if failed to defeat any opponent and refresh exhausted.
+        """
+        while 1:
+            order = self._get_rank_choice_order()
+            if order is None:
+                logger.info('Fall back to OpponentChooseMode')
+                return self._exercise_choose_mode()
+
+            for opponent in order:
+                logger.hr(f'Opponent {opponent}', level=2)
+                success = self._combat(opponent)
+                if success:
+                    return success
+
+            if self.opponent_change_count >= 5:
+                return False
+
+            self._new_opponent()
+
     def _get_opponent_change_count(self):
         """
         Same day, count set to last known change count or 6 i.e. no refresh
@@ -223,10 +289,11 @@ class Exercise(ExerciseCombat):
                 break
 
             logger.hr(f'Exercise remain {self.remain}', level=1)
-            if self.config.Exercise_OpponentChooseMode == "easiest_else_exp":
-                success = self._exercise_easiest_else_exp()
+            # Rank choice is tested on JP only, other servers keep OpponentChooseMode
+            if server.server == 'jp':
+                success = self._exercise_rank_choice()
             else:
-                success = self._exercise_once()
+                success = self._exercise_choose_mode()
             if not success:
                 logger.info('New opponent exhausted')
                 break
