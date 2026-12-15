@@ -115,6 +115,12 @@ Each entry holds what the diff does not say: what other work can use, what the b
 - Upstream's JP `MAIL_CHECK` scores 0.8497 on JP's mail page, and `appear()` needs above 0.85, so `ui_goto(page_mail)` never arrives on JP. Enter from 主界面 with `ui_main_appear_then_click(page_mail)`, as upstream's `MailWhite` does.
 - The mail page's header holds oil and coin at other places than `OCR_OIL` / `OCR_COIN`, so `get_oil()` reads nothing there: `MailStorage.read_header` reads them with `letter=(201, 201, 201)`.
 
+**`add/exercise-sprint-51`** (#51, #63), from `add/gui-screen-peek-42`, listed below `add/mail-storage-48`:
+- **Rank choice** for `Exercise`, on JP only; other servers keep upstream's `OpponentChooseMode`. The rest of #51's tickets (sprints, patrols, the exercise record) go on this branch.
+- For other work: `read_exercise_page(image)` in `module/exercise/rank_choice.py` reads own rank score and rank (assets `OCR_SELF_SCORE`, `OCR_SELF_RANK`, cut on JP into `assets/cn/exercise/`) and each opponent's rank (`RANK` grid) and main power (`POWER` grid, moved to the top of `opponent.py`) from one screenshot of page_exercise; `rank_choice_order(self_rank, ranks, powers)` orders the 4, `None` when a rank reads 0. `Exercise._get_rank_choice_order()` takes a new screenshot and rereads up to 3 times.
+- On JP the opponent ranks are grey, about (198, 199, 206): read with `letter=(200, 205, 215)`; `letter=(255, 255, 255)` reads them as 0. Own score and rank are white and take `letter=(255, 255, 255)`; the grey letter at `threshold=96` read own score 359 as 3859.
+- The game swaps the 4 opponents as soon as a won fight is back on page_exercise: one new screenshot then read the new set right (2026-12-15).
+
 ## Phone Alas
 
 The cloud phone (the 星界云 5G plan, x86_64, root adb shell) runs Alas in a chroot of the `python:3.7-slim-bookworm` image, with the same packages as the `alas:py37` image, at `/data/local/alas` on the phone. Its serial and the phone's own whitelisted IP are in `.claude/device.local.md`.
