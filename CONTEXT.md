@@ -62,6 +62,13 @@ An opponent's rank when Alas first read it in the current set of 4. Alas records
 One exercise fought from the kept attempts when a patrol finds an opponent whose rank rose; if several rose, the one that rose most. At most one between two refresh points, a lost one included, and never below 4 kept attempts.
 _Avoid_: 偷袭, sneak attack
 
+**Exercise period** (本期):
+The 14 days that exercise scores, ranks and 军衔 last, from a Monday 00:00 JST to the Monday 00:00 JST two weeks later, counted from 2026-12-14. Fork code finds the current one from the date. The exercise page's remaining time agreed with the date in #55.
+_Avoid_: 赛季, season (the game's word for it, but Alas's season means other things)
+
+**Exercise record** (演习记录):
+What Alas writes down about each exercise it fights and each patrol, kept per instance for Henry to tune the opportunistic attack's 25% rule and for the GUI overview's win and loss count of the current exercise period. Fights Henry plays by hand are not in it.
+
 **Rank choice** (按排名选对手):
 How the fork's `Exercise` picks an opponent in sprints and in every other fight but an opportunistic attack, from the ranks and main-fleet power on the exercise page, without the 军衔 or the preparation page: first the opponents ranked above Henry, lowest main power first, then the rest, highest rank first, ties going to the leftmost; with no one above Henry, the lower-powered of the 2 highest-ranked comes first. It moves to the next opponent after a low-HP retreat and changes the 4 only when all have failed. When Henry's rank or an opponent's stays unreadable, that fight falls back to `OpponentChooseMode`, which the fork keeps unchanged, its upstream GUI help included, only as this fallback.
 _Avoid_: 冲刺选法, 冲排名选法 (the same rule holds outside sprints)
