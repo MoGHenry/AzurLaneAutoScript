@@ -29,7 +29,7 @@ def read_exercise_page(image):
         list[int]: Main fleet power of each opponent, such as [6145, 16513, 7719, 5954].
     """
     # Build OCR here, they take the OCR model of current server.
-    # Own score and rank are white. On JP, letter=(200, 205, 215) reads 359 as 3859.
+    # Own score and rank are white. On JP, letter=(200, 205, 215) with threshold=96 reads 359 as 3859.
     ocr = PaddedDigit([OCR_SELF_SCORE, OCR_SELF_RANK], name='SELF_SCORE_RANK', letter=(255, 255, 255), threshold=128)
     self_score, self_rank = ocr.ocr(image)
     # Opponent ranks are grey, about (198, 199, 206), white letter reads nothing.
