@@ -45,7 +45,7 @@ The mailbox's second sidebar, under メール and above 保管庫, where the oil
 _Avoid_: mail sidebar, 第二个侧栏
 
 **Sprint** (冲刺):
-One exercise refresh point, from Friday 18:00 to Sunday 18:00 of an exercise period's last days, that Henry picks for the `Exercise` task: a few minutes before it, Alas fights the attempts it has kept, and as soon as it passes, the ones the refresh adds. A period can have several; they replace the single window that upstream's `ExerciseStrategy` offers.
+One exercise refresh point, from Friday 18:00 to Sunday 18:00 of an exercise period's last days, that Henry picks for the `Exercise` task: 15 minutes before it, Alas restarts the game and fights the attempts it has kept, waits in the task, and as soon as it passes, fights the ones the refresh adds without restarting. Until the next refresh point it keeps no attempts, so a rerun after an error or a late start still fights them all. A period can have several; they replace the single window that upstream's `ExerciseStrategy` offers.
 _Avoid_: admiral trial window, 冲刺期 (a sprint is a moment, not a span)
 
 **Refresh run** (刷新那次):
