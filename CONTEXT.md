@@ -48,8 +48,12 @@ _Avoid_: mail sidebar, 第二个侧栏
 One exercise refresh point, from Friday 18:00 to Sunday 18:00 of an exercise period's last days, that Henry picks for the `Exercise` task: a few minutes before it, Alas fights the attempts it has kept, and as soon as it passes, the ones the refresh adds. A period can have several; they replace the single window that upstream's `ExerciseStrategy` offers.
 _Avoid_: admiral trial window, 冲刺期 (a sprint is a moment, not a span)
 
+**Refresh run** (刷新那次):
+The `Exercise` run that follows a refresh point outside sprints: it restarts the game and fights down to the attempts it keeps. It starts a delay after the refresh point, 0 to 120 minutes and 60 by default, so that opponents who fight as soon as the refresh comes have done so first.
+_Avoid_: 刷新后马上打 (that is a sprint's second half)
+
 **Patrol** (巡查):
-A game restart every 3 hours, outside sprints, only to read the exercise page's fresh ranks: a restart keeps the same 4 opponents and updates only their ranks. An opponent whose rank has risen at least 25% from its **baseline rank** and now stands above Henry's is worth an **opportunistic attack**.
+A game restart by the `Exercise` task at 03:00, 06:00, 09:00, 15:00 and 21:00 server time, the 3-hour marks between refresh points, outside sprints, only to read the exercise page's fresh ranks: a restart keeps the same 4 opponents and updates only their ranks. An opponent whose rank has risen at least 25% from its **baseline rank** and now stands above Henry's is worth an **opportunistic attack**.
 
 **Baseline rank** (基准排名):
 An opponent's rank when Alas first read it in the current set of 4. Alas records it again only when it fights or refreshes the opponents itself, not when Henry does by hand.
