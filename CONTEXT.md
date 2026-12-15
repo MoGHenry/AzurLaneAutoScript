@@ -48,6 +48,16 @@ _Avoid_: mail sidebar, 第二个侧栏
 One exercise refresh point, from Friday 18:00 to Sunday 18:00 of an exercise period's last days, that Henry picks for the `Exercise` task: a few minutes before it, Alas fights the attempts it has kept, and as soon as it passes, the ones the refresh adds. A period can have several; they replace the single window that upstream's `ExerciseStrategy` offers.
 _Avoid_: admiral trial window, 冲刺期 (a sprint is a moment, not a span)
 
+**Patrol** (巡查):
+A game restart every 3 hours, outside sprints, only to read the exercise page's fresh ranks: a restart keeps the same 4 opponents and updates only their ranks. An opponent whose rank has risen at least 25% from its **baseline rank** and now stands above Henry's is worth an **opportunistic attack**.
+
+**Baseline rank** (基准排名):
+An opponent's rank when Alas first read it in the current set of 4. Alas records it again only when it fights or refreshes the opponents itself, not when Henry does by hand.
+
+**Opportunistic attack** (顺手攻击):
+One exercise fought from the kept attempts when a patrol finds an opponent whose rank rose; if several rose, the one that rose most. At most one between two refresh points, a lost one included, and never below 4 kept attempts.
+_Avoid_: 偷袭, sneak attack
+
 **Smoke test**:
 One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the page, and optionally go to one page and back.
 
