@@ -64,7 +64,7 @@ _Avoid_: 偷袭, sneak attack
 
 **Exercise period** (本期):
 The 14 days that exercise scores, ranks and 军衔 last, from a Monday 00:00 JST to the Monday 00:00 JST two weeks later, counted from 2026-12-14. Fork code finds the current one from the date. The exercise page's remaining time agreed with the date in #55.
-_Avoid_: 赛季, season (the game's word for it, but Alas's season means other things)
+_Avoid_: 赛季, season
 
 **Exercise record** (演习记录):
 What Alas writes down about each exercise it fights and each patrol, kept per instance for Henry to tune the opportunistic attack's 25% rule and for the GUI overview's win and loss count of the current exercise period. Fights Henry plays by hand are not in it.
