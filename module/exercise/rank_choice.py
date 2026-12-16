@@ -11,7 +11,7 @@ RANK = ButtonGrid(origin=(215, 325), delta=(244, 0), button_shape=(103, 57), gri
 TITLE = ButtonGrid(origin=(238, 199), delta=(244, 0), button_shape=(38, 15), grid_shape=(4, 1), name='TITLE')
 
 
-class PaddedDigit(Digit):
+class PaddedOcr(Ocr):
     def pre_process(self, image):
         image = super().pre_process(image)
         # The azur_lane_jp model misreads digits cut tight at the edges
@@ -19,11 +19,8 @@ class PaddedDigit(Digit):
         return image.astype(np.uint8)
 
 
-class PaddedOcr(Ocr):
-    def pre_process(self, image):
-        image = super().pre_process(image)
-        image = np.pad(image, ((2, 2), (2, 2)), mode='constant', constant_values=255)
-        return image.astype(np.uint8)
+class PaddedDigit(PaddedOcr, Digit):
+    pass
 
 
 def read_exercise_page(image):

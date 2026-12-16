@@ -2,12 +2,10 @@ from datetime import datetime, timedelta
 
 import module.config.server as server
 from module.base.utils import limit_in
-from module.config.utils import get_server_last_update
+from module.config.utils import get_server_last_update, server_time_offset
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
-from module.exercise.exercise_record import (
-    JST, format_baseline, parse_baseline, record_exercise, update_baseline
-)
+from module.exercise.exercise_record import format_baseline, parse_baseline, record_exercise, update_baseline
 from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
 from module.handler.login import LoginHandler
 from module.logger import logger
@@ -166,7 +164,8 @@ class Exercise(ExerciseCombat):
         logger.info('New opponent')
         self.appear_then_click(NEW_OPPONENT)
         self.opponent_change_count += 1
-        self._reset_baseline()
+        if server.server == 'jp':
+            self._reset_baseline()
 
         logger.attr("Change_opponent_count", self.opponent_change_count)
         self.config.set_record(Exercise_OpponentRefreshValue=self.opponent_change_count)
@@ -265,7 +264,8 @@ class Exercise(ExerciseCombat):
         Empty slots of baseline rank take the ranks read.
 
         Returns:
-            dict: Keys are self_score, self_rank, ranks, powers, titles and baseline. 0 or '' if unreadable.
+            dict: Keys are self_score, self_rank, ranks, powers, titles and baseline.
+                0 or '' if unreadable, None in baseline if not read yet.
 
         Pages:
             in: page_exercise
@@ -339,15 +339,20 @@ class Exercise(ExerciseCombat):
 
         finished = False
         for result in results:
-            if result in ['win', 'lose']:
+            if result != 'quit':
                 finished = True
         if finished:
+            # Opponents swap as soon as a finished fight is back on page_exercise, won or lost
             self._reset_baseline()
-        # Opponents swap as soon as a won fight is back on page_exercise, this reads the new set
+        # This reads the new set of opponents if they swapped
         after = self._read_exercise_page()
 
-        for result in results:
-            self._record_combat(opponent, result=result, before=before, after=after)
+        # A low HP retreat goes back to preparation, not page_exercise, so only the last fight has a reading after
+        for index, result in enumerate(results):
+            if index == len(results) - 1:
+                self._record_combat(opponent, result=result, before=before, after=after)
+            else:
+                self._record_combat(opponent, result=result, before=before, after=None)
         return success
 
     def _combat_execute(self):
@@ -361,11 +366,22 @@ class Exercise(ExerciseCombat):
             opponent (int): From left to right. 0 to 3.
             result (str): 'win', 'lose', 'quit', or None if unknown
             before (dict): Reading of page_exercise before the fight
-            after (dict): Reading of page_exercise after the fight
+            after (dict): Reading of page_exercise after the fight, None if not back on page_exercise
         """
+        if after is None:
+            after = {'self_rank': 0, 'self_score': 0}
+
         if result == 'quit':
             # Low HP retreat counts as lose
             result = 'lose'
+        elif result is None:
+            # Combat ended without S or D rank detected. A win adds score, a loss takes none.
+            if before['self_score'] > 0 and after['self_score'] > 0:
+                if after['self_score'] > before['self_score']:
+                    result = 'win'
+                else:
+                    result = 'lose'
+            logger.info(f'Unknown exercise result, take {result} from score')
 
         row = {
             'type': self.run_type,
@@ -468,8 +484,8 @@ class Exercise(ExerciseCombat):
         LoginHandler(self.config, self.device).handle_app_login()
 
     def run(self):
-        # Refresh points are server time. Exercise record is JP only, so JST is the server time here.
-        now = datetime.now(JST).replace(tzinfo=None)
+        # Refresh points are server time
+        now = datetime.now() - server_time_offset()
         self.run_type = refresh_run_type(now, self.config.Scheduler_ServerUpdate, delay=self.config.Exercise_RefreshDelay)
         logger.attr('Exercise_run_type', self.run_type)
         self.page_reading = None

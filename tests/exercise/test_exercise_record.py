@@ -4,10 +4,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from module.exercise.exercise_record import (
-    exercise_period, format_baseline, parse_baseline, read_period_count, record_exercise, update_baseline
+    JST, exercise_period, format_baseline, parse_baseline, read_period_count, record_exercise, update_baseline
 )
-
-JST = timezone(timedelta(hours=9))
 
 HEADER = (
     'time,type,opponent,opponent_rank,opponent_baseline_rank,opponent_title,opponent_main_power,'
