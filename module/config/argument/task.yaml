@@ -242,6 +242,7 @@ DailyMission:
     Exercise:
       - Scheduler
       - Exercise
+      - ExerciseSprint
     ShopFrequent:
       - Scheduler
       - GeneralShop

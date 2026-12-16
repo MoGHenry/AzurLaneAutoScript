@@ -676,6 +676,7 @@ Exercise:
   ExerciseStrategy:
     value: aggressive
     option: [ aggressive, fri18, sat0, sat12, sat18, sun0, sun12, sun18 ]
+    display: hide
   RefreshDelay: 60
   LowHpThreshold: 0.4
   LowHpConfirmWait: 0.1
@@ -684,6 +685,14 @@ Exercise:
   BaselineRank:
     value: ''
     display: hide
+ExerciseSprint:
+  Fri18: false
+  Sat0: false
+  Sat12: false
+  Sat18: false
+  Sun0: false
+  Sun12: false
+  Sun18: false
 Sos:
   Chapter:
     value: 3

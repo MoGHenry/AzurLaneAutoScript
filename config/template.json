@@ -1486,6 +1486,15 @@
       "OpponentRefreshRecord": "2020-01-01 00:00:00",
       "BaselineRank": null
     },
+    "ExerciseSprint": {
+      "Fri18": false,
+      "Sat0": false,
+      "Sat12": false,
+      "Sat18": false,
+      "Sun0": false,
+      "Sun12": false,
+      "Sun18": false
+    },
     "Storage": {
       "Storage": {}
     }

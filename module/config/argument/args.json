@@ -7715,7 +7715,8 @@
           "sun0",
           "sun12",
           "sun18"
-        ]
+        ],
+        "display": "hide"
       },
       "RefreshDelay": {
         "type": "input",
@@ -7742,6 +7743,36 @@
         "type": "input",
         "value": "",
         "display": "hide"
+      }
+    },
+    "ExerciseSprint": {
+      "Fri18": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sat0": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sat12": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sat18": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sun0": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sun12": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Sun18": {
+        "type": "checkbox",
+        "value": false
       }
     },
     "Storage": {

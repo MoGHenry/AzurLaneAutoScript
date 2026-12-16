@@ -382,6 +382,15 @@ class GeneratedConfig:
     Exercise_OpponentRefreshRecord = datetime.datetime(2020, 1, 1, 0, 0)
     Exercise_BaselineRank = None
 
+    # Group `ExerciseSprint`
+    ExerciseSprint_Fri18 = False
+    ExerciseSprint_Sat0 = False
+    ExerciseSprint_Sat12 = False
+    ExerciseSprint_Sat18 = False
+    ExerciseSprint_Sun0 = False
+    ExerciseSprint_Sun12 = False
+    ExerciseSprint_Sun18 = False
+
     # Group `Sos`
     Sos_Chapter = 3  # 3, 4, 5, 6, 7, 8, 9, 10
 

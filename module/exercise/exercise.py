@@ -67,42 +67,133 @@ class DatedDurationYuv(DatedDuration, OcrYuv):
 
 OCR_EXERCISE_REMAIN = Digit(OCR_EXERCISE_REMAIN, letter=(173, 247, 74), threshold=128)
 OCR_PERIOD_REMAIN = DatedDuration(OCR_PERIOD_REMAIN, letter=(255, 255, 255), threshold=128)
-ADMIRAL_TRIAL_HOUR_INTERVAL = {
-    # "aggressive": [336, 0]
-    "sun18": [6, 0],
-    "sun12": [12, 6],
-    "sun0": [24, 12],
-    "sat18": [30, 24],
-    "sat12": [36, 30],
-    "sat0": [48, 36],
-    "fri18": [56, 48]
+# Refresh points to sprint at, and hours from each to the end of exercise period.
+# Exercise period ends at Monday 00:00, so sun18 is 6 hours before it.
+SPRINT_HOURS_TO_PERIOD_END = {
+    'fri18': 54,
+    'sat0': 48,
+    'sat12': 36,
+    'sat18': 30,
+    'sun0': 24,
+    'sun12': 12,
+    'sun18': 6,
 }
+# A sprint starts this long before its refresh point, to use the preserved exercise first
+SPRINT_AHEAD = timedelta(minutes=15)
+# Within the last refresh point, sun18, all exercise are used, sun18 checked or not
+PERIOD_LAST_HOURS = 6
 
 REFRESH_RUN_DELAY_MAX = 120
 
 
-def refresh_run_trigger(server_update, delay):
+def parse_server_update(server_update):
     """
-    Refresh run starts `delay` minutes after each refresh point,
-    so opponents who fight as soon as the refresh comes have done so first.
+    Args:
+        server_update (str, list[str]): Refresh points, such as "00:00, 12:00, 18:00"
+
+    Returns:
+        list[tuple[int, int]]: Hour and minute of each, such as [(0, 0), (12, 0), (18, 0)]
+    """
+    if isinstance(server_update, str):
+        server_update = server_update.replace(' ', '').split(',')
+    points = []
+    for update in server_update:
+        hour, minute = [int(x) for x in update.split(':')]
+        points.append((hour, minute))
+    return points
+
+
+def sprint_active(period_remain, sprints):
+    """
+    A sprint at refresh point R lasts from R-15min to the next refresh point.
 
     Args:
+        period_remain (timedelta): Exercise period remain, from OCR_PERIOD_REMAIN, 0 if unread
+        sprints (list[str]): Checked sprints, such as ['sat18', 'sun18']
+
+    Returns:
+        str: The sprint now, such as 'sat18', or None if not in a sprint
+    """
+    for sprint in sprints:
+        hours = SPRINT_HOURS_TO_PERIOD_END[sprint]
+        start = timedelta(hours=hours) + SPRINT_AHEAD
+        # sun18 is the last refresh point, its sprint lasts to the end of period
+        end = timedelta(hours=0)
+        for other in SPRINT_HOURS_TO_PERIOD_END.values():
+            if other < hours:
+                end = max(end, timedelta(hours=other))
+        if start >= period_remain > end:
+            return sprint
+    return None
+
+
+def sprint_preserve(period_remain, sprints):
+    """
+    Args:
+        period_remain (timedelta): Exercise period remain, from OCR_PERIOD_REMAIN, 0 if unread
+        sprints (list[str]): Checked sprints, such as ['sat18', 'sun18']
+
+    Returns:
+        int: Exercise to preserve
+    """
+    if not sprints:
+        return 0
+    if not period_remain:
+        # Unread, keep the preserved exercise for the sprint
+        return 5
+    if sprint_active(period_remain, sprints) is not None:
+        return 0
+    if period_remain <= timedelta(hours=PERIOD_LAST_HOURS):
+        return 0
+    return 5
+
+
+def exercise_next_run(now, period_remain, sprints, server_update, delay):
+    """
+    The next run is the earlier one of:
+    - R-15min of the next checked sprint
+    - the next refresh run, which is `delay` minutes after a refresh point,
+      so opponents who fight as soon as the refresh comes have done so first,
+      or at the refresh point itself if it is a checked sprint
+
+    Args:
+        now (datetime): Server time now, naive.
+        period_remain (timedelta): Exercise period remain, from OCR_PERIOD_REMAIN, 0 if unread
+        sprints (list[str]): Checked sprints, such as ['sat18', 'sun18']
         server_update (str, list[str]): Refresh points, such as "00:00, 12:00, 18:00"
         delay (int): Minutes after refresh point, limited in 0 to 120
 
     Returns:
-        list[str]: Such as ["01:00", "13:00", "19:00"]
+        datetime: Server time of the next run
     """
     delay = limit_in(delay, 0, REFRESH_RUN_DELAY_MAX)
-    if isinstance(server_update, str):
-        server_update = server_update.replace(' ', '').split(',')
 
-    trigger = []
-    for update in server_update:
-        hour, minute = [int(x) for x in update.split(':')]
-        total = (hour * 60 + minute + delay) % 1440
-        trigger.append(f'{total // 60:02d}:{total % 60:02d}')
-    return trigger
+    sprint_points = []
+    if period_remain:
+        period_end = now + period_remain
+        for sprint in sprints:
+            sprint_points.append(period_end - timedelta(hours=SPRINT_HOURS_TO_PERIOD_END[sprint]))
+
+    run = []
+    for point in sprint_points:
+        wake = point - SPRINT_AHEAD
+        if wake > now:
+            run.append(wake)
+
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    for day in range(-1, 3):
+        for hour, minute in parse_server_update(server_update):
+            point = today + timedelta(days=day, hours=hour, minutes=minute)
+            trigger = point + timedelta(minutes=delay)
+            for sprint_point in sprint_points:
+                # A sprint point comes from period remain on screen, read some seconds before now,
+                # so it is not exactly on the refresh point. Refresh points are 6 hours apart at least.
+                if abs(sprint_point - point) < SPRINT_AHEAD:
+                    trigger = point
+            if trigger > now:
+                run.append(trigger)
+
+    return min(run)
 
 
 def read_or_none(value):
@@ -133,12 +224,9 @@ def refresh_run_type(now, server_update, delay):
         str: 'refresh' or 'other'
     """
     delay = limit_in(delay, 0, REFRESH_RUN_DELAY_MAX)
-    if isinstance(server_update, str):
-        server_update = server_update.replace(' ', '').split(',')
 
     latest = None
-    for update in server_update:
-        hour, minute = [int(x) for x in update.split(':')]
+    for hour, minute in parse_server_update(server_update):
         point = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if point > now:
             point -= timedelta(days=1)
@@ -155,7 +243,7 @@ class Exercise(ExerciseCombat):
     opponent_change_count = 0
     remain = 0
     preserve = 0
-    # Type of the fights in this run in exercise record, 'refresh' or 'other'
+    # Type of the fights in this run in exercise record, 'sprint', 'refresh' or 'other'
     run_type = 'other'
     # Last reading of page_exercise, None if opponents may have changed since
     page_reading = None
@@ -451,20 +539,27 @@ class Exercise(ExerciseCombat):
         result = OCR_PERIOD_REMAIN.ocr(self.device.image)
         return result
 
-    def _get_exercise_strategy(self):
+    def _get_sprints(self):
         """
         Returns:
-            int: ExercisePreserve, X times to remain
-            list, int: Admiral trial time period
+            list[str]: Checked sprints, such as ['sat18', 'sun18']
         """
-        if self.config.Exercise_ExerciseStrategy == "aggressive":
-            preserve = 0
-            admiral_interval = None
-        else:
-            preserve = 5
-            admiral_interval = ADMIRAL_TRIAL_HOUR_INTERVAL[self.config.Exercise_ExerciseStrategy]
-
-        return preserve, admiral_interval
+        sprints = []
+        if self.config.ExerciseSprint_Fri18:
+            sprints.append('fri18')
+        if self.config.ExerciseSprint_Sat0:
+            sprints.append('sat0')
+        if self.config.ExerciseSprint_Sat12:
+            sprints.append('sat12')
+        if self.config.ExerciseSprint_Sat18:
+            sprints.append('sat18')
+        if self.config.ExerciseSprint_Sun0:
+            sprints.append('sun0')
+        if self.config.ExerciseSprint_Sun12:
+            sprints.append('sun12')
+        if self.config.ExerciseSprint_Sun18:
+            sprints.append('sun18')
+        return sprints
 
     def _game_restart(self):
         """
@@ -484,10 +579,6 @@ class Exercise(ExerciseCombat):
         LoginHandler(self.config, self.device).handle_app_login()
 
     def run(self):
-        # Refresh points are server time
-        now = datetime.now() - server_time_offset()
-        self.run_type = refresh_run_type(now, self.config.Scheduler_ServerUpdate, delay=self.config.Exercise_RefreshDelay)
-        logger.attr('Exercise_run_type', self.run_type)
         self.page_reading = None
 
         # Every run restarts to read fresh ranks, retries included
@@ -496,23 +587,27 @@ class Exercise(ExerciseCombat):
 
         self.opponent_change_count = self._get_opponent_change_count()
         logger.attr("Change_opponent_count", self.opponent_change_count)
-        logger.attr('Exercise_ExerciseStrategy', self.config.Exercise_ExerciseStrategy)
-        self.preserve, admiral_interval = self._get_exercise_strategy()
 
-        remain_time = OCR_PERIOD_REMAIN.ocr(self.device.image)
-        logger.info(f'Exercise period remain: {remain_time}')
-
-        if admiral_interval is not None and remain_time:
-            admiral_start, admiral_end = admiral_interval
-
-            if admiral_start > int(remain_time.total_seconds() // 3600) >= admiral_end:  # set time for getting admiral
-                logger.info('Reach set time for admiral trial, using all attempts.')
-                self.preserve = 0
-            elif int(remain_time.total_seconds() // 3600) < 6:  # if not set to "sun18", still depleting at sunday 18pm.
-                logger.info('Exercise period remain less than 6 hours, using all attempts.')
-                self.preserve = 0
-            else:
-                logger.info(f'Preserve {self.preserve} exercise')
+        # Refresh points are server time
+        now = datetime.now() - server_time_offset()
+        period_remain = OCR_PERIOD_REMAIN.ocr(self.device.image)
+        logger.attr('Exercise_period_remain', period_remain)
+        period_end = now + period_remain
+        if not period_remain:
+            logger.warning('Exercise period remain unread')
+        sprints = self._get_sprints()
+        logger.attr('Exercise_sprints', sprints)
+        sprint = sprint_active(period_remain, sprints)
+        if sprint is not None:
+            logger.info(f'In sprint {sprint}')
+        self.preserve = sprint_preserve(period_remain, sprints)
+        logger.info(f'Preserve {self.preserve} exercise')
+        if sprint is not None:
+            self.run_type = 'sprint'
+        else:
+            self.run_type = refresh_run_type(
+                now, self.config.Scheduler_ServerUpdate, delay=self.config.Exercise_RefreshDelay)
+        logger.attr('Exercise_run_type', self.run_type)
 
         while 1:
             self.remain = OCR_EXERCISE_REMAIN.ocr(self.device.image)
@@ -537,7 +632,13 @@ class Exercise(ExerciseCombat):
             if self.remain <= self.preserve or self.opponent_change_count >= 5:
                 delay = self.config.Exercise_RefreshDelay
                 logger.attr('Exercise_RefreshDelay', delay)
-                trigger = refresh_run_trigger(self.config.Scheduler_ServerUpdate, delay=delay)
-                self.config.task_delay(server_update=trigger)
+                now = datetime.now() - server_time_offset()
+                if period_remain:
+                    # Period remain was read at the start of this run, this run took some time since
+                    period_remain = period_end - now
+                next_run = exercise_next_run(
+                    now, period_remain, sprints, server_update=self.config.Scheduler_ServerUpdate, delay=delay)
+                logger.info(f'Exercise next run at server time {next_run}')
+                self.config.task_delay(target=next_run + server_time_offset())
             else:
                 self.config.task_delay(success=False)

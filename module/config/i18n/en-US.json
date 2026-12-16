@@ -2402,6 +2402,40 @@
       "help": "Updated automatically. Rank of each of the 4 opponents when first read, read again after Alas fights or refreshes opponents"
     }
   },
+  "ExerciseSprint": {
+    "_info": {
+      "name": "Exercise Sprint",
+      "help": "From 15 minutes before a checked refresh until the next refresh, use every exercise: the ones kept first, then the ones the refresh adds. With at least one checked, keep 5 at other times, and use them all in the last 6 hours of the period. With none checked, use every exercise. Times are server time"
+    },
+    "Fri18": {
+      "name": "Fri 18:00",
+      "help": ""
+    },
+    "Sat0": {
+      "name": "Sat 00:00",
+      "help": ""
+    },
+    "Sat12": {
+      "name": "Sat 12:00",
+      "help": ""
+    },
+    "Sat18": {
+      "name": "Sat 18:00",
+      "help": ""
+    },
+    "Sun0": {
+      "name": "Sun 00:00",
+      "help": ""
+    },
+    "Sun12": {
+      "name": "Sun 12:00",
+      "help": ""
+    },
+    "Sun18": {
+      "name": "Sun 18:00",
+      "help": ""
+    }
+  },
   "Sos": {
     "_info": {
       "name": "SOS Settings",
