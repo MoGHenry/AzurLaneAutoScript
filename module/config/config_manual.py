@@ -11,8 +11,8 @@ class ManualConfig:
     SCHEDULER_PRIORITY = """
     Restart
     > OpsiCrossMonth
-    > Commission > Tactical > Research
     > Exercise
+    > Commission > Tactical > Research
     > Dorm > Meowfficer > Guild > Gacha
     > Reward
     > ShopFrequent > EventShop > ShopOnce > Shipyard > Freebies
