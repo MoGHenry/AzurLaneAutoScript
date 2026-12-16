@@ -7743,6 +7743,18 @@
         "type": "input",
         "value": "",
         "display": "hide"
+      },
+      "RunRecord": {
+        "type": "datetime",
+        "value": "2020-01-01 00:00:00",
+        "validate": "datetime",
+        "display": "hide"
+      },
+      "OpportunisticRecord": {
+        "type": "datetime",
+        "value": "2020-01-01 00:00:00",
+        "validate": "datetime",
+        "display": "hide"
       }
     },
     "ExerciseSprint": {
@@ -7771,6 +7783,10 @@
         "value": false
       },
       "Sun18": {
+        "type": "checkbox",
+        "value": false
+      },
+      "Patrol": {
         "type": "checkbox",
         "value": false
       },

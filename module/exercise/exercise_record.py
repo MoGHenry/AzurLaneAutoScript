@@ -109,22 +109,84 @@ def record_exercise(config_name, row, now=None):
         row (dict): Values of EXERCISE_FIELDS but `time`. None for a value unread.
         now (datetime): Defaults to now.
     """
+    append_record(filepath_exercise_record(config_name), EXERCISE_FIELDS, row, now=now)
+
+
+def append_record(file, fields, row, now=None):
+    """
+    Append one row to a CSV record, times in JST. A new or deleted file gets the header first.
+
+    Args:
+        file (str):
+        fields (list[str]): Columns, `time` included
+        row (dict): Values of fields but `time`. None for a value unread.
+        now (datetime): Defaults to now.
+    """
     if now is None:
         now = datetime.now(JST)
     row = dict(row)
     row['time'] = now.astimezone(JST).replace(microsecond=0).isoformat()
 
-    file = filepath_exercise_record(config_name)
     new = not os.path.exists(file)
     try:
         with open(file, 'a', encoding='utf-8', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=EXERCISE_FIELDS, lineterminator='\n')
+            writer = csv.DictWriter(f, fieldnames=fields, lineterminator='\n')
             if new:
                 writer.writeheader()
             writer.writerow(row)
     except OSError as e:
         # Only a record, exercise must not stop for it
-        logger.warning(f'Failed to write exercise record: {e}')
+        logger.warning(f'Failed to write {file}: {e}')
+
+
+PATROL_FIELDS = [
+    'time', 'self_rank', 'self_score',
+    'opponent_1_rank', 'opponent_1_baseline_rank', 'opponent_2_rank', 'opponent_2_baseline_rank',
+    'opponent_3_rank', 'opponent_3_baseline_rank', 'opponent_4_rank', 'opponent_4_baseline_rank',
+    'opportunistic',
+]
+
+
+def filepath_patrol_record(config_name):
+    """
+    Args:
+        config_name (str): Name of the Alas instance
+
+    Returns:
+        str: A file beside the instance config, one row a patrol that read ranks.
+    """
+    return f'./config/{config_name}.patrol.csv'
+
+
+def record_patrol(config_name, self_rank, self_score, ranks, baseline, opportunistic, now=None):
+    """
+    Append one patrol to the patrol record.
+
+    Args:
+        config_name (str):
+        self_rank (int): 0 if unread
+        self_score (int): 0 if unread
+        ranks (list[int]): Rank of each opponent now, 0 if unread
+        baseline (list[int, None]): Baseline rank of each opponent, None if not read yet
+        opportunistic (int): Index of the opponent chosen for opportunistic attack, 0 to 3. None if no one.
+        now (datetime): Defaults to now.
+    """
+    def read(value):
+        # 0 is unread
+        if value:
+            return value
+        else:
+            return None
+
+    row = {'self_rank': read(self_rank), 'self_score': read(self_score)}
+    for index, (rank, base) in enumerate(zip(ranks, baseline)):
+        row[f'opponent_{index + 1}_rank'] = read(rank)
+        row[f'opponent_{index + 1}_baseline_rank'] = base
+    if opportunistic is None:
+        row['opportunistic'] = None
+    else:
+        row['opportunistic'] = opportunistic + 1
+    append_record(filepath_patrol_record(config_name), PATROL_FIELDS, row, now=now)
 
 
 # Base score of a win by the title before it, from BWiki 演习: (lowest score of the title, base score).

@@ -685,6 +685,12 @@ Exercise:
   BaselineRank:
     value: ''
     display: hide
+  RunRecord:
+    value: 2020-01-01 00:00:00
+    display: hide
+  OpportunisticRecord:
+    value: 2020-01-01 00:00:00
+    display: hide
 ExerciseSprint:
   Fri18: false
   Sat0: false
@@ -693,6 +699,7 @@ ExerciseSprint:
   Sun0: false
   Sun12: false
   Sun18: false
+  Patrol: false
   OnePushConfig:
     type: textarea
     mode: yaml

@@ -381,6 +381,8 @@ class GeneratedConfig:
     Exercise_OpponentRefreshValue = 0
     Exercise_OpponentRefreshRecord = datetime.datetime(2020, 1, 1, 0, 0)
     Exercise_BaselineRank = None
+    Exercise_RunRecord = datetime.datetime(2020, 1, 1, 0, 0)
+    Exercise_OpportunisticRecord = datetime.datetime(2020, 1, 1, 0, 0)
 
     # Group `ExerciseSprint`
     ExerciseSprint_Fri18 = False
@@ -390,6 +392,7 @@ class GeneratedConfig:
     ExerciseSprint_Sun0 = False
     ExerciseSprint_Sun12 = False
     ExerciseSprint_Sun18 = False
+    ExerciseSprint_Patrol = False
     ExerciseSprint_OnePushConfig = 'provider: null'
 
     # Group `Sos`

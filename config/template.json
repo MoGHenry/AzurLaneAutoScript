@@ -1484,7 +1484,9 @@
       "LowHpConfirmWait": 0.1,
       "OpponentRefreshValue": 0,
       "OpponentRefreshRecord": "2020-01-01 00:00:00",
-      "BaselineRank": null
+      "BaselineRank": null,
+      "RunRecord": "2020-01-01 00:00:00",
+      "OpportunisticRecord": "2020-01-01 00:00:00"
     },
     "ExerciseSprint": {
       "Fri18": false,
@@ -1494,6 +1496,7 @@
       "Sun0": false,
       "Sun12": false,
       "Sun18": false,
+      "Patrol": false,
       "OnePushConfig": "provider: null"
     },
     "Storage": {
