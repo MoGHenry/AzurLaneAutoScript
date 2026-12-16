@@ -295,13 +295,13 @@ def sprint_push_text(config_name, sprint, sprint_summary, period_summary):
     def show(value):
         return '?' if value is None else str(value)
 
-    s = sprint_summary
-    p = period_summary
+    fights = sprint_summary
+    period = period_summary
     title = f'{config_name} 演习冲刺'
     content = '\n'.join([
-        f'冲刺 {sprint}：打了 {s["count"]} 场，胜 {s["win"]} 负 {s["lose"]}，额外积分 {s["bonus"]}',
-        f'排名 {show(s["self_rank_before"])} → {show(s["self_rank_after"])}，'
-        f'积分 {show(s["self_score_before"])} → {show(s["self_score_after"])}',
-        f'本期累计：胜 {p["win"]} 负 {p["lose"]}，额外积分 {p["bonus"]}',
+        f'冲刺 {sprint}：打了 {fights["count"]} 场，胜 {fights["win"]} 负 {fights["lose"]}，额外积分 {fights["bonus"]}',
+        f'排名 {show(fights["self_rank_before"])} → {show(fights["self_rank_after"])}，'
+        f'积分 {show(fights["self_score_before"])} → {show(fights["self_score_after"])}',
+        f'本期累计：胜 {period["win"]} 负 {period["lose"]}，额外积分 {period["bonus"]}',
     ])
     return title, content

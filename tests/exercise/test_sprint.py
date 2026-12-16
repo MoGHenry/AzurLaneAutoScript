@@ -118,8 +118,9 @@ class TestExerciseNextRun:
 
 
 class TestCrossMonthInSprint:
-    # sun0 sprint of the period ending 2026-12-28: R at 2026-12-27 00:00, from 12-26 23:45 to 12-27 12:00
-    def test_exercise_yields_when_opsi_cross_month_runs_in_the_sprint(self):
+    # OpsiCrossMonth runs at 23:50, 10 minutes before OpSi resets on the 1st.
+    # sun0 sprint of the period ending 2026-12-28: R at 2026-12-27 00:00, from 12-26 23:45
+    def test_exercise_yields_when_opsi_cross_month_runs_around_its_refresh_point(self):
         assert cross_month_in_sprint(datetime(2026, 12, 26, 23, 50, 0), PERIOD_END, 'sun0')
 
     def test_exercise_does_not_yield_when_opsi_cross_month_runs_after_the_sprint(self):
@@ -127,6 +128,15 @@ class TestCrossMonthInSprint:
 
     def test_exercise_does_not_yield_when_opsi_cross_month_runs_before_the_sprint(self):
         assert not cross_month_in_sprint(datetime(2026, 12, 26, 23, 40, 0), PERIOD_END, 'sun0')
+
+    @pytest.mark.parametrize('sprint, cross_month', [
+        ('sun18', datetime(2026, 12, 27, 23, 50, 0)),
+        ('sat18', datetime(2026, 12, 26, 23, 50, 0)),
+    ], ids=['sun18_and_the_1st_on_period_end', 'sat18_and_the_1st_on_sunday'])
+    def test_exercise_does_not_yield_when_opsi_cross_month_runs_hours_after_the_refresh_point(
+            self, sprint, cross_month):
+        # Exercise has finished the sprint by then, yielding would lose it
+        assert not cross_month_in_sprint(cross_month, PERIOD_END, sprint)
 
 
 class TestRestartAfterSprint:
