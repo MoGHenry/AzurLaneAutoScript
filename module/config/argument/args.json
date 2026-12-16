@@ -7773,6 +7773,11 @@
       "Sun18": {
         "type": "checkbox",
         "value": false
+      },
+      "OnePushConfig": {
+        "type": "textarea",
+        "value": "provider: null",
+        "mode": "yaml"
       }
     },
     "Storage": {

@@ -693,6 +693,10 @@ ExerciseSprint:
   Sun0: false
   Sun12: false
   Sun18: false
+  OnePushConfig:
+    type: textarea
+    mode: yaml
+    value: 'provider: null'
 Sos:
   Chapter:
     value: 3

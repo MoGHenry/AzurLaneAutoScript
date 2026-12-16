@@ -127,6 +127,143 @@ def record_exercise(config_name, row, now=None):
         logger.warning(f'Failed to write exercise record: {e}')
 
 
+# Base score of a win by the title before it, from BWiki 演习: (lowest score of the title, base score).
+# General ranks need the top 1000 as well, see exercise_base().
+TITLE_BASE = [
+    (850, 12),  # Colonel
+    (400, 15),  # Captain to Commander
+    (300, 17),  # Lieutenant
+    (200, 20),  # Ensign
+    (100, 22),  # Sergeant
+    (0, 25),  # Private
+]
+GENERAL_SCORE = 1050
+GENERAL_RANK = 1000
+GENERAL_BASE = 10
+
+
+def exercise_base(score, rank):
+    """
+    Args:
+        score (int): Own score before the fight
+        rank (int): Own rank before the fight, None if unread
+
+    Returns:
+        int: Base score a win gets
+    """
+    if score >= GENERAL_SCORE and rank is not None and rank <= GENERAL_RANK:
+        return GENERAL_BASE
+    for lowest, base in TITLE_BASE:
+        if score >= lowest:
+            return base
+    return TITLE_BASE[-1][1]
+
+
+def exercise_bonus(result, score_before, score_after, rank_before):
+    """
+    A win scores base and bonus, bonus = score after - score before - base. A loss scores nothing.
+
+    Args:
+        result (str): 'win' or 'lose'
+        score_before (int): None if unread
+        score_after (int): None if unread
+        rank_before (int): None if unread
+
+    Returns:
+        int: Bonus score, None if a score is unread
+    """
+    if result == 'lose':
+        return 0
+    if score_before is None or score_after is None:
+        return None
+    return score_after - score_before - exercise_base(score_before, rank_before)
+
+
+def read_exercise_rows(config_name, start, end):
+    """
+    Args:
+        config_name (str):
+        start (datetime): Aware datetime
+        end (datetime): Aware datetime
+
+    Returns:
+        list[dict]: Rows of exercise record from start to end, values in str
+    """
+    try:
+        with open(filepath_exercise_record(config_name), 'r', encoding='utf-8', newline='') as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        return []
+
+    out = []
+    for row in rows:
+        try:
+            time = datetime.fromisoformat(row['time'])
+        except (TypeError, ValueError):
+            # A row cut short or edited by hand
+            continue
+        if start <= time < end:
+            out.append(row)
+    return out
+
+
+def cell_int(value):
+    """
+    Args:
+        value (str): A cell of exercise record
+
+    Returns:
+        int: None if empty or not a number
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def read_exercise_summary(config_name, start, end, run_type=None):
+    """
+    Sum up the exercises Alas fought from start to end.
+
+    Args:
+        config_name (str):
+        start (datetime): Aware datetime
+        end (datetime): Aware datetime
+        run_type (str): Count only this type, such as 'sprint'. None for every type.
+
+    Returns:
+        dict: count, win, lose, bonus, and own rank and score before the first fight and after the last.
+            Bonus counts the fights with both scores read. Rank and score are None if unread or no fight.
+    """
+    summary = {
+        'count': 0, 'win': 0, 'lose': 0, 'bonus': 0,
+        'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
+    }
+    rows = read_exercise_rows(config_name, start, end)
+    if run_type is not None:
+        rows = [row for row in rows if row.get('type') == run_type]
+    for row in rows:
+        result = row.get('result')
+        if result not in ['win', 'lose']:
+            continue
+        summary['count'] += 1
+        summary[result] += 1
+        bonus = exercise_bonus(
+            result,
+            score_before=cell_int(row.get('self_score_before')),
+            score_after=cell_int(row.get('self_score_after')),
+            rank_before=cell_int(row.get('self_rank_before')),
+        )
+        if bonus is not None:
+            summary['bonus'] += bonus
+    if rows:
+        summary['self_rank_before'] = cell_int(rows[0].get('self_rank_before'))
+        summary['self_score_before'] = cell_int(rows[0].get('self_score_before'))
+        summary['self_rank_after'] = cell_int(rows[-1].get('self_rank_after'))
+        summary['self_score_after'] = cell_int(rows[-1].get('self_score_after'))
+    return summary
+
+
 def read_period_count(config_name, now=None):
     """
     Count the exercises Alas fought in the current exercise period, for GUI to show.
@@ -139,24 +276,32 @@ def read_period_count(config_name, now=None):
         dict: Such as {'win': 12, 'lose': 3}
     """
     start, end = exercise_period(now)
-    count = {'win': 0, 'lose': 0}
-    try:
-        with open(filepath_exercise_record(config_name), 'r', encoding='utf-8', newline='') as f:
-            rows = list(csv.DictReader(f))
-    except OSError:
-        return count
+    summary = read_exercise_summary(config_name, start, end)
+    return {'win': summary['win'], 'lose': summary['lose']}
 
-    for row in rows:
-        try:
-            time = datetime.fromisoformat(row['time'])
-        except (TypeError, ValueError):
-            # A row cut short or edited by hand
-            continue
-        if not start <= time < end:
-            continue
-        result = row.get('result')
-        if result == 'win':
-            count['win'] += 1
-        elif result == 'lose':
-            count['lose'] += 1
-    return count
+
+def sprint_push_text(config_name, sprint, sprint_summary, period_summary):
+    """
+    Args:
+        config_name (str):
+        sprint (str): Such as 'sat18'
+        sprint_summary (dict): read_exercise_summary() of the sprint
+        period_summary (dict): read_exercise_summary() of the exercise period
+
+    Returns:
+        str: Title
+        str: Content
+    """
+    def show(value):
+        return '?' if value is None else str(value)
+
+    s = sprint_summary
+    p = period_summary
+    title = f'{config_name} 演习冲刺'
+    content = '\n'.join([
+        f'冲刺 {sprint}：打了 {s["count"]} 场，胜 {s["win"]} 负 {s["lose"]}，额外积分 {s["bonus"]}',
+        f'排名 {show(s["self_rank_before"])} → {show(s["self_rank_after"])}，'
+        f'积分 {show(s["self_score_before"])} → {show(s["self_score_after"])}',
+        f'本期累计：胜 {p["win"]} 负 {p["lose"]}，额外积分 {p["bonus"]}',
+    ])
+    return title, content

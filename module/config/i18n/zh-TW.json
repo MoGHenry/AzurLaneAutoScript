@@ -2434,6 +2434,10 @@
     "Sun18": {
       "name": "週日 18:00",
       "help": ""
+    },
+    "OnePushConfig": {
+      "name": "衝刺推送設定",
+      "help": "每次衝刺打完，用 Onepush 推送一條摘要：這次打了幾場、勝負、衝刺前後的排名和積分、額外積分，以及本期累計的勝負和額外積分。沒填就不推送。只在日服推送。設定參考文檔：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
     }
   },
   "Sos": {

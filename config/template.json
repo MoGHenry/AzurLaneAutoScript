@@ -1493,7 +1493,8 @@
       "Sat18": false,
       "Sun0": false,
       "Sun12": false,
-      "Sun18": false
+      "Sun18": false,
+      "OnePushConfig": "provider: null"
     },
     "Storage": {
       "Storage": {}

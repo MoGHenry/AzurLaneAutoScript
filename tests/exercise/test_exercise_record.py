@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from module.exercise.exercise_record import (
-    JST, exercise_period, format_baseline, parse_baseline, read_period_count, record_exercise, update_baseline
+    JST, exercise_base, exercise_bonus, exercise_period, format_baseline, parse_baseline, read_period_count, record_exercise,
+    read_exercise_summary, sprint_push_text, update_baseline
 )
 
 HEADER = (
@@ -138,3 +139,116 @@ class TestBaselineRank:
     @pytest.mark.parametrize('text', ['', '526,657', 'a,b,c,d'], ids=['empty', 'too_few', 'not_numbers'])
     def test_text_that_is_not_4_ranks_reads_as_no_baseline(self, text):
         assert parse_baseline(text) == [None, None, None, None]
+
+
+class TestExerciseBase:
+    @pytest.mark.parametrize('score, rank, base', [
+        (99, 5000, 25),
+        (100, 5000, 22),
+        (200, 5000, 20),
+        (300, 5000, 17),
+        (400, 5000, 15),
+        (700, 5000, 15),
+        (849, 5000, 15),
+        (850, 5000, 12),
+        (1050, 1000, 10),
+        (1050, 1001, 12),
+        (1049, 1, 12),
+    ], ids=['private', 'sergeant_at_100', 'ensign_at_200', 'lieutenant_at_300', 'captain_at_400',
+            'commander_at_700', 'commander_at_849', 'colonel_at_850', 'general_at_1050_in_top_1000',
+            'colonel_at_1050_out_of_top_1000', 'colonel_below_1050_in_top_1000'])
+    def test_a_win_scores_the_base_of_the_title_before_it(self, score, rank, base):
+        assert exercise_base(score, rank) == base
+
+
+class TestExerciseBonus:
+    def test_a_win_scores_its_bonus_above_the_base(self):
+        # Captain, base 15
+        assert exercise_bonus('win', score_before=420, score_after=438, rank_before=601) == 3
+
+    def test_a_loss_scores_no_bonus(self):
+        assert exercise_bonus('lose', score_before=420, score_after=420, rank_before=601) == 0
+
+    @pytest.mark.parametrize('before, after', [(None, 438), (420, None)], ids=['before_unread', 'after_unread'])
+    def test_a_win_with_a_score_unread_has_no_bonus(self, before, after):
+        assert exercise_bonus('win', score_before=before, score_after=after, rank_before=601) is None
+
+
+def jst(day, hour, minute):
+    return datetime(2026, 12, day, hour, minute, 0, tzinfo=JST)
+
+
+class TestReadExerciseSummary:
+    # sat18 sprint of the period ending 2026-12-28, from 12-26 17:45 to 12-27 00:00
+    SPRINT_START = jst(26, 17, 45)
+    SPRINT_END = jst(27, 0, 0)
+
+    @pytest.fixture
+    def sprint_record(self, config_dir):
+        # Captain, base 15
+        record_exercise('alas', fight(type='refresh', self_rank_before=640, self_score_before=400,
+                                      self_rank_after=601, self_score_after=420), now=jst(26, 13, 0))
+        record_exercise('alas', fight(type='sprint', self_rank_before=601, self_score_before=420,
+                                      self_rank_after=590, self_score_after=438), now=jst(26, 17, 46))
+        record_exercise('alas', fight(type='sprint', result='lose', self_rank_before=590, self_score_before=438,
+                                      self_rank_after=590, self_score_after=438), now=jst(26, 17, 47))
+        record_exercise('alas', fight(type='sprint', self_rank_before=590, self_score_before=438,
+                                      self_rank_after=570, self_score_after=455), now=jst(26, 18, 1))
+        record_exercise('alas', fight(type='refresh', self_rank_before=570, self_score_before=455,
+                                      self_rank_after=560, self_score_after=472), now=jst(27, 1, 0))
+
+    def test_a_sprint_counts_its_own_fights(self, sprint_record):
+        summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
+        assert summary == {
+            'count': 3, 'win': 2, 'lose': 1, 'bonus': 5,
+            'self_rank_before': 601, 'self_score_before': 420, 'self_rank_after': 570, 'self_score_after': 455,
+        }
+
+    def test_a_period_counts_every_fight_in_it(self, sprint_record):
+        start, end = exercise_period(jst(27, 2, 0))
+        summary = read_exercise_summary('alas', start, end)
+        # Bonus 5 + 3 + 0 + 2 + 2
+        assert (summary['count'], summary['win'], summary['lose'], summary['bonus']) == (5, 4, 1, 12)
+
+    def test_a_win_with_a_score_unread_adds_no_bonus(self, config_dir):
+        record_exercise('alas', fight(type='sprint', self_rank_before=601, self_score_before=420,
+                                      self_rank_after=590, self_score_after=438), now=jst(26, 17, 46))
+        record_exercise('alas', fight(type='sprint', self_rank_before=590, self_score_before=438,
+                                      self_rank_after=None, self_score_after=None), now=jst(26, 17, 47))
+        summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
+        assert (summary['win'], summary['bonus'], summary['self_score_after']) == (2, 3, None)
+
+    def test_no_record_is_an_empty_summary(self, config_dir):
+        summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
+        assert summary == {
+            'count': 0, 'win': 0, 'lose': 0, 'bonus': 0,
+            'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
+        }
+
+
+class TestSprintPushText:
+    SPRINT = {
+        'count': 3, 'win': 2, 'lose': 1, 'bonus': 5,
+        'self_rank_before': 601, 'self_score_before': 420, 'self_rank_after': 570, 'self_score_after': 455,
+    }
+    PERIOD = {
+        'count': 23, 'win': 20, 'lose': 3, 'bonus': 12,
+        'self_rank_before': 980, 'self_score_before': 120, 'self_rank_after': 570, 'self_score_after': 455,
+    }
+
+    def test_the_title_names_the_instance(self):
+        title, _ = sprint_push_text('alas', 'sat18', self.SPRINT, self.PERIOD)
+        assert title == 'alas 演习冲刺'
+
+    def test_the_content_sums_up_the_sprint_and_the_period(self):
+        _, content = sprint_push_text('alas', 'sat18', self.SPRINT, self.PERIOD)
+        assert content.splitlines() == [
+            '冲刺 sat18：打了 3 场，胜 2 负 1，额外积分 5',
+            '排名 601 → 570，积分 420 → 455',
+            '本期累计：胜 20 负 3，额外积分 12',
+        ]
+
+    def test_values_unread_show_as_question_marks(self):
+        sprint = dict(self.SPRINT, self_rank_after=None, self_score_after=None)
+        _, content = sprint_push_text('alas', 'sat18', sprint, self.PERIOD)
+        assert content.splitlines()[1] == '排名 601 → ?，积分 420 → ?'

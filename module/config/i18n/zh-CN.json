@@ -2434,6 +2434,10 @@
     "Sun18": {
       "name": "周日 18:00",
       "help": ""
+    },
+    "OnePushConfig": {
+      "name": "冲刺推送设置",
+      "help": "每次冲刺打完，用 Onepush 推送一条摘要：这次打了几场、胜负、冲刺前后的排名和积分、额外积分，以及本期累计的胜负和额外积分。没填就不推送。只在日服推送。配置方法见文档：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
     }
   },
   "Sos": {

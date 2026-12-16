@@ -1,14 +1,19 @@
 from datetime import datetime, timedelta
 
 import module.config.server as server
+from module.base.timer import Timer
 from module.base.utils import limit_in
 from module.config.utils import get_server_last_update, server_time_offset
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
-from module.exercise.exercise_record import format_baseline, parse_baseline, record_exercise, update_baseline
+from module.exercise.exercise_record import (
+    JST, exercise_period, format_baseline, parse_baseline, read_exercise_summary, record_exercise, sprint_push_text,
+    update_baseline
+)
 from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
 from module.handler.login import LoginHandler
 from module.logger import logger
+from module.notify import handle_notify
 from module.ocr.ocr import Digit, Ocr, OcrYuv
 from module.ui.page import page_exercise
 
@@ -84,6 +89,10 @@ SPRINT_AHEAD = timedelta(minutes=15)
 PERIOD_LAST_HOURS = 6
 
 REFRESH_RUN_DELAY_MAX = 120
+# After a sprint's refresh point, read exercise remain every few seconds until the refresh adds some,
+# and restart the game if it does not in 2 minutes
+SPRINT_REFRESH_INTERVAL = 5
+SPRINT_REFRESH_TIMEOUT = 120
 
 
 def parse_server_update(server_update):
@@ -124,6 +133,62 @@ def sprint_active(period_remain, sprints):
                 end = max(end, timedelta(hours=other))
         if start >= period_remain > end:
             return sprint
+    return None
+
+
+def sprint_window(period_end, sprint):
+    """
+    Args:
+        period_end (datetime): End of exercise period
+        sprint (str): Such as 'sat18'
+
+    Returns:
+        datetime: Start of the sprint, R-15min
+        datetime: Its refresh point R
+        datetime: End of the sprint, the next refresh point, or the end of period after sun18
+    """
+    hours = SPRINT_HOURS_TO_PERIOD_END[sprint]
+    point = period_end - timedelta(hours=hours)
+    end = period_end
+    for other in SPRINT_HOURS_TO_PERIOD_END.values():
+        if other < hours:
+            end = min(end, period_end - timedelta(hours=other))
+    return point - SPRINT_AHEAD, point, end
+
+
+def cross_month_in_sprint(cross_month_next_run, period_end, sprint):
+    """
+    OpsiCrossMonth waits in its task until OpSi resets, a sprint with it would fight late anyway.
+    Exercise yields to it if it runs in the sprint.
+
+    Args:
+        cross_month_next_run (datetime): NextRun of OpsiCrossMonth
+        period_end (datetime): End of exercise period, in the same timezone
+        sprint (str): Such as 'sat18'
+
+    Returns:
+        bool:
+    """
+    start, _, end = sprint_window(period_end, sprint)
+    return start <= cross_month_next_run < end
+
+
+def restart_after_sprint(restart_next_run, period_end, sprint):
+    """
+    A sprint has restarted the game already, so Restart in the sprint, such as 00:00 in sat0 and sun0,
+    goes to the next day.
+
+    Args:
+        restart_next_run (datetime): NextRun of Restart
+        period_end (datetime): End of exercise period, in the same timezone
+        sprint (str): Such as 'sat0'
+
+    Returns:
+        datetime: New NextRun of Restart, or None to keep it
+    """
+    start, _, end = sprint_window(period_end, sprint)
+    if start <= restart_next_run < end:
+        return restart_next_run + timedelta(days=1)
     return None
 
 
@@ -578,8 +643,192 @@ class Exercise(ExerciseCombat):
         self.device.app_start()
         LoginHandler(self.config, self.device).handle_app_login()
 
+    def _exercise_to_preserve(self):
+        """
+        Fight until exercise remain is no more than self.preserve, or opponent refresh exhausted.
+
+        Returns:
+            bool: True if exercise remain rose between two reads, which is a refresh point adding exercise.
+        """
+        refreshed = False
+        last = None
+        while 1:
+            self.remain = OCR_EXERCISE_REMAIN.ocr(self.device.image)
+            if last is not None and self.remain > last:
+                logger.info(f'Exercise remain rose from {last} to {self.remain}')
+                refreshed = True
+            last = self.remain
+            if self.remain <= self.preserve:
+                break
+
+            logger.hr(f'Exercise remain {self.remain}', level=1)
+            # Rank choice is tested on JP only, other servers keep OpponentChooseMode
+            if server.server == 'jp':
+                success = self._exercise_rank_choice()
+            else:
+                success = self._exercise_choose_mode()
+            if not success:
+                logger.info('New opponent exhausted')
+                break
+
+        return refreshed
+
+    def _sprint_yield_to_cross_month(self, sprints):
+        """
+        If OpsiCrossMonth runs in the sprint now, delay Exercise after it, without restart or fight.
+        This runs before the restart, so the period comes from the date, which is checked on JP only.
+
+        Args:
+            sprints (list[str]): Checked sprints
+
+        Returns:
+            bool: True if yielded
+        """
+        if server.server != 'jp' or not sprints:
+            return False
+        if not self.config.is_task_enabled('OpsiCrossMonth'):
+            return False
+        now = datetime.now(JST)
+        _, period_end = exercise_period(now)
+        sprint = sprint_active(period_end - now, sprints)
+        if sprint is None:
+            return False
+        cross_month = self.config.cross_get(keys='OpsiCrossMonth.Scheduler.NextRun')
+        if not isinstance(cross_month, datetime):
+            return False
+        # JP server time is JST
+        cross_month_server = cross_month - server_time_offset()
+        if not cross_month_in_sprint(cross_month_server, period_end.replace(tzinfo=None), sprint):
+            return False
+
+        logger.info(f'OpsiCrossMonth runs at {cross_month} in sprint {sprint}, Exercise runs after it')
+        # Exercise is after OpsiCrossMonth in SCHEDULER_PRIORITY, so at the same NextRun it runs after OpsiCrossMonth
+        self.config.task_delay(target=max(cross_month, datetime.now()))
+        return True
+
+    def _sprint_delay_restart(self, period_end, sprint):
+        """
+        A sprint has restarted the game, so Restart in it goes to the next day.
+
+        Args:
+            period_end (datetime): End of exercise period, server time
+            sprint (str): Such as 'sat0'
+        """
+        if not self.config.is_task_enabled('Restart'):
+            return
+        restart = self.config.cross_get(keys='Restart.Scheduler.NextRun')
+        if not isinstance(restart, datetime):
+            return
+        offset = server_time_offset()
+        new = restart_after_sprint(restart - offset, period_end, sprint)
+        if new is None:
+            return
+        logger.info(f'Restart at {restart} is in sprint {sprint}, delay it to the next day')
+        self.config.task_delay(target=new + offset, task='Restart')
+
+    def _sprint_wait_refresh_point(self, point):
+        """
+        Wait in task until the refresh point, as OpsiCrossMonth does.
+
+        Args:
+            point (datetime): Refresh point, server time
+
+        Pages:
+            in: page_exercise
+            out: page_exercise
+        """
+        logger.hr('Wait until exercise refresh point', level=1)
+        logger.warning('ALAS is now waiting for exercise refresh point, please DO NOT touch the game during wait')
+        while 1:
+            now = datetime.now() - server_time_offset()
+            remain = (point - now).total_seconds()
+            if remain <= 0:
+                break
+            logger.info(f'Wait until server time {point}')
+            self.device.sleep(min(remain, 60))
+
+        self.device.stuck_record_clear()
+        self.device.click_record_clear()
+
+    def _sprint_wait_refresh(self):
+        """
+        After the refresh point, read exercise remain every few seconds until it changes.
+        Restart the game if it does not change in 2 minutes, or page_exercise is gone, such as an unknown popup.
+
+        Pages:
+            in: page_exercise
+            out: page_exercise
+        """
+        logger.hr('Wait exercise refresh', level=1)
+        last = self.remain
+        timeout = Timer(SPRINT_REFRESH_TIMEOUT).start()
+        while 1:
+            # Screenshots without clicks for 2 minutes are not stuck
+            self.device.stuck_record_clear()
+            self.device.screenshot()
+            if not self.appear(page_exercise.check_button, offset=(20, 20)):
+                logger.warning('Not on page_exercise while waiting exercise refresh, restart')
+                break
+            remain = OCR_EXERCISE_REMAIN.ocr(self.device.image)
+            if remain != last:
+                logger.info(f'Exercise remain changed from {last} to {remain}')
+                return
+            if timeout.reached():
+                logger.warning('Exercise remain unchanged after refresh point, restart')
+                break
+            self.device.sleep(SPRINT_REFRESH_INTERVAL)
+
+        self.page_reading = None
+        self._game_restart()
+        self.ui_ensure(page_exercise)
+
+    def _sprint_after_refresh(self, point):
+        """
+        Wait until the refresh point, then fight the exercise it adds without restart.
+
+        Args:
+            point (datetime): Refresh point, server time
+        """
+
+        def false_func(*args, **kwargs):
+            return False
+
+        # Stay in Exercise until the sprint ends
+        self.config.task_switched = false_func
+        try:
+            self._sprint_wait_refresh_point(point)
+            self._sprint_wait_refresh()
+            self._exercise_to_preserve()
+        finally:
+            del self.config.task_switched
+
+    def _sprint_push(self, sprint, start, end):
+        """
+        Push a summary of the sprint with ExerciseSprint_OnePushConfig. Nothing is pushed without it.
+        Exercise record is written on JP only, so other servers push nothing.
+
+        Args:
+            sprint (str): Such as 'sat18'
+            start (datetime): Start of the sprint, server time
+            end (datetime): End of the sprint, server time
+        """
+        if server.server != 'jp':
+            return
+        # JP server time is JST
+        sprint_summary = read_exercise_summary(
+            self.config.config_name, start.replace(tzinfo=JST), end.replace(tzinfo=JST), run_type='sprint')
+        period_start, period_end = exercise_period(datetime.now(JST))
+        period_summary = read_exercise_summary(self.config.config_name, period_start, period_end)
+        title, content = sprint_push_text(self.config.config_name, sprint, sprint_summary, period_summary)
+        logger.info(f'Sprint push: {title}, {content}')
+        handle_notify(self.config.ExerciseSprint_OnePushConfig, title=title, content=content)
+
     def run(self):
         self.page_reading = None
+        sprints = self._get_sprints()
+        logger.attr('Exercise_sprints', sprints)
+        if self._sprint_yield_to_cross_month(sprints):
+            return
 
         # Every run restarts to read fresh ranks, retries included
         self._game_restart()
@@ -595,8 +844,6 @@ class Exercise(ExerciseCombat):
         period_end = now + period_remain
         if not period_remain:
             logger.warning('Exercise period remain unread')
-        sprints = self._get_sprints()
-        logger.attr('Exercise_sprints', sprints)
         sprint = sprint_active(period_remain, sprints)
         if sprint is not None:
             logger.info(f'In sprint {sprint}')
@@ -609,20 +856,20 @@ class Exercise(ExerciseCombat):
                 now, self.config.Scheduler_ServerUpdate, delay=self.config.Exercise_RefreshDelay)
         logger.attr('Exercise_run_type', self.run_type)
 
-        while 1:
-            self.remain = OCR_EXERCISE_REMAIN.ocr(self.device.image)
-            if self.remain <= self.preserve:
-                break
+        if sprint is not None:
+            # Period remain is read some seconds before now, and the period ends on the minute
+            sprint_period_end = (period_end + timedelta(seconds=30)).replace(second=0, microsecond=0)
+            sprint_start, sprint_point, sprint_end = sprint_window(sprint_period_end, sprint)
+            logger.attr('Exercise_sprint_point', sprint_point)
+            self._sprint_delay_restart(sprint_period_end, sprint)
 
-            logger.hr(f'Exercise remain {self.remain}', level=1)
-            # Rank choice is tested on JP only, other servers keep OpponentChooseMode
-            if server.server == 'jp':
-                success = self._exercise_rank_choice()
-            else:
-                success = self._exercise_choose_mode()
-            if not success:
-                logger.info('New opponent exhausted')
-                break
+        refreshed = self._exercise_to_preserve()
+
+        if sprint is not None:
+            # A run restarted after the refresh point has read the exercise it adds already
+            if now < sprint_point and not refreshed:
+                self._sprint_after_refresh(sprint_point)
+            self._sprint_push(sprint, sprint_start, sprint_end)
 
         # self.equipment_take_off_when_finished()
 

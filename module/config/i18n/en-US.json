@@ -2434,6 +2434,10 @@
     "Sun18": {
       "name": "Sun 18:00",
       "help": ""
+    },
+    "OnePushConfig": {
+      "name": "Sprint notify config",
+      "help": "After each sprint, send a summary through Onepush: fights, wins and losses, rank and score before and after the sprint, bonus score, and the wins, losses and bonus score of this period. Nothing is sent if not set. JP only. Configuration document:\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
     }
   },
   "Sos": {

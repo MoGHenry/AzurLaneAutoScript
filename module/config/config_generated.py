@@ -390,6 +390,7 @@ class GeneratedConfig:
     ExerciseSprint_Sun0 = False
     ExerciseSprint_Sun12 = False
     ExerciseSprint_Sun18 = False
+    ExerciseSprint_OnePushConfig = 'provider: null'
 
     # Group `Sos`
     Sos_Chapter = 3  # 3, 4, 5, 6, 7, 8, 9, 10

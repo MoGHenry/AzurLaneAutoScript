@@ -2,7 +2,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from module.exercise.exercise import exercise_next_run, sprint_active, sprint_preserve
+from module.exercise.exercise import (
+    cross_month_in_sprint, exercise_next_run, restart_after_sprint, sprint_active, sprint_preserve
+)
 
 
 SERVER_UPDATE = '00:00, 12:00, 18:00'
@@ -113,3 +115,25 @@ class TestExerciseNextRun:
         now = datetime(2026, 12, 22, 23, 30, 0)
         assert exercise_next_run(now, PERIOD_END - now, sprints=[], server_update='23:00', delay=120) \
                == datetime(2026, 12, 23, 1, 0, 0)
+
+
+class TestCrossMonthInSprint:
+    # sun0 sprint of the period ending 2026-12-28: R at 2026-12-27 00:00, from 12-26 23:45 to 12-27 12:00
+    def test_exercise_yields_when_opsi_cross_month_runs_in_the_sprint(self):
+        assert cross_month_in_sprint(datetime(2026, 12, 26, 23, 50, 0), PERIOD_END, 'sun0')
+
+    def test_exercise_does_not_yield_when_opsi_cross_month_runs_after_the_sprint(self):
+        assert not cross_month_in_sprint(datetime(2026, 12, 27, 23, 50, 0), PERIOD_END, 'sun0')
+
+    def test_exercise_does_not_yield_when_opsi_cross_month_runs_before_the_sprint(self):
+        assert not cross_month_in_sprint(datetime(2026, 12, 26, 23, 40, 0), PERIOD_END, 'sun0')
+
+
+class TestRestartAfterSprint:
+    def test_a_sprint_across_midnight_pushes_restart_to_the_next_day(self):
+        # sat0 sprint: R at 2026-12-26 00:00, from 12-25 23:45 to 12-26 12:00
+        assert restart_after_sprint(datetime(2026, 12, 26, 0, 0, 0), PERIOD_END, 'sat0') \
+               == datetime(2026, 12, 27, 0, 0, 0)
+
+    def test_a_sprint_not_across_midnight_keeps_restart(self):
+        assert restart_after_sprint(datetime(2026, 12, 27, 0, 0, 0), PERIOD_END, 'sat18') is None

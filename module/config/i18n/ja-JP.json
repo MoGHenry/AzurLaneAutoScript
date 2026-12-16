@@ -2434,6 +2434,10 @@
     "Sun18": {
       "name": "日曜 18:00",
       "help": ""
+    },
+    "OnePushConfig": {
+      "name": "スプリント通知の設定",
+      "help": "スプリントが終わるたびに、Onepush で要約を送信します：戦闘数、勝敗、スプリント前後の順位とランクスコア、ボーナス、今期の勝敗とボーナスの累計。未設定なら送信しません。日本サーバーのみ。設定方法は次のドキュメントを参照してください：\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
     }
   },
   "Sos": {
