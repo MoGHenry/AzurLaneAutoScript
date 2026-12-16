@@ -57,24 +57,24 @@ class TestRecordExercise:
             '2026-12-15T18:02:00+09:00,refresh,2,526,540,中尉,6145,615,359,lose,615,359,0,0',
         ]
 
-    def test_values_unread_are_empty_cells(self, config_dir):
+    def test_values_unread_are_empty_cells_and_an_unread_bonus_is_0(self, config_dir):
         row = fight(opponent_baseline_rank=None, opponent_title='', self_score_after=None)
         record_exercise('alas', row, now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,,17,'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,,17,0'
 
-    def test_an_unknown_result_has_no_base_and_no_bonus(self, config_dir):
+    def test_an_unknown_result_has_base_and_bonus_0(self, config_dir):
         record_exercise('alas', fight(result=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,,601,379,,'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,,601,379,0,0'
 
-    def test_a_win_with_the_score_before_unread_has_no_base_and_no_bonus(self, config_dir):
+    def test_a_win_with_the_score_before_unread_has_base_and_bonus_0(self, config_dir):
         record_exercise('alas', fight(self_score_before=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,,win,601,379,,'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,,win,601,379,0,0'
 
     def test_time_in_another_zone_is_written_in_jst(self, config_dir):
         # 04:01:23 New York (UTC-5) is 18:01:23 JST
@@ -116,7 +116,7 @@ class TestRecordExercise:
         with open(config_dir / 'alas.exercise.csv', encoding='utf-8', newline='') as f:
             lines = f.read().splitlines()
         assert [line.split(',')[-2:] for line in lines[1:5]] == [
-            ['0', '0'], ['15', ''], ['', ''], ['', ''],
+            ['0', '0'], ['15', '0'], ['0', '0'], ['0', '0'],
         ]
 
     def test_a_file_that_cannot_be_written_does_not_raise(self, config_dir):

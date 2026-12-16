@@ -314,8 +314,8 @@ def exercise_row_score(row):
         row (dict): A row of exercise record, values in int or str. None or '' for a value unread.
 
     Returns:
-        int: Base score, see exercise_win_base()
-        int: Bonus score, see exercise_bonus()
+        int: Base score, see exercise_win_base(). 0 if it can't be told.
+        int: Bonus score, see exercise_bonus(). 0 if it can't be told.
     """
     result = row.get('result')
     score_before = cell_int(row.get('self_score_before'))
@@ -323,6 +323,11 @@ def exercise_row_score(row):
     rank_before = cell_int(row.get('self_rank_before'))
     base = exercise_win_base(result, score_before, rank_before)
     bonus = exercise_bonus(result, score_before, score_after, rank_before)
+    # An unread fight counts as 0 for now, until misread scores are handled
+    if base is None:
+        base = 0
+    if bonus is None:
+        bonus = 0
     return base, bonus
 
 
@@ -380,7 +385,7 @@ def summarize_exercise_rows(rows):
     Returns:
         dict: count, win, lose, base, bonus, and own rank and score before the first fight and after the last.
             Count is wins and losses, a fight of unknown result is left out.
-            Base and bonus count the fights with them read. Rank and score are None if unread or no fight.
+            Base and bonus add 0 for a fight with them unread. Rank and score are None if unread or no fight.
     """
     summary = {
         'count': 0, 'win': 0, 'lose': 0, 'base': 0, 'bonus': 0,
@@ -393,10 +398,8 @@ def summarize_exercise_rows(rows):
         summary['count'] += 1
         summary[result] += 1
         base, bonus = exercise_row_score(row)
-        if base is not None:
-            summary['base'] += base
-        if bonus is not None:
-            summary['bonus'] += bonus
+        summary['base'] += base
+        summary['bonus'] += bonus
     if rows:
         summary['self_rank_before'] = cell_int(rows[0].get('self_rank_before'))
         summary['self_score_before'] = cell_int(rows[0].get('self_score_before'))
