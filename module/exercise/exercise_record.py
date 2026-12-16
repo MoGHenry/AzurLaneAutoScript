@@ -171,16 +171,16 @@ def record_patrol(config_name, self_rank, self_score, ranks, baseline, opportuni
         opportunistic (int): Index of the opponent chosen for opportunistic attack, 0 to 3. None if no one.
         now (datetime): Defaults to now.
     """
-    def read(value):
-        # 0 is unread
+    def unread_to_none(value):
+        # Digit gives 0 when it reads nothing
         if value:
             return value
         else:
             return None
 
-    row = {'self_rank': read(self_rank), 'self_score': read(self_score)}
+    row = {'self_rank': unread_to_none(self_rank), 'self_score': unread_to_none(self_score)}
     for index, (rank, base) in enumerate(zip(ranks, baseline)):
-        row[f'opponent_{index + 1}_rank'] = read(rank)
+        row[f'opponent_{index + 1}_rank'] = unread_to_none(rank)
         row[f'opponent_{index + 1}_baseline_rank'] = base
     if opportunistic is None:
         row['opportunistic'] = None

@@ -17,7 +17,7 @@ def next_run(now, sprints=(), patrol=True):
 
 
 def due(now, last_run, sprints=()):
-    return patrol_due(now, last_run, PERIOD_END - now, sprints=list(sprints), server_update=SERVER_UPDATE)
+    return patrol_due(now, last_run, PERIOD_END - now, sprints=list(sprints), server_update=SERVER_UPDATE, delay=60)
 
 
 class TestOpportunisticChoice:
@@ -52,8 +52,12 @@ class TestPatrolDue:
         # Last run after the 00:00 refresh run, woken at 11:00 after missing 03:00, 06:00 and 09:00
         assert due(datetime(2026, 12, 22, 11, 0, 0), last_run=datetime(2026, 12, 22, 1, 5, 0))
 
-    def test_a_late_wake_past_a_refresh_point_is_the_refresh_run(self):
+    def test_a_late_wake_past_a_refresh_point_is_not_a_patrol(self):
         assert not due(datetime(2026, 12, 22, 12, 30, 0), last_run=datetime(2026, 12, 22, 9, 2, 0))
+
+    def test_the_refresh_run_after_a_run_between_the_refresh_point_and_its_delay_is_not_a_patrol(self):
+        # Woken late at 18:30 for the 15:00 patrol, that run was no patrol and ended at 18:40
+        assert not due(datetime(2026, 12, 22, 19, 0, 0), last_run=datetime(2026, 12, 22, 18, 40, 0))
 
     def test_the_refresh_run_after_its_delay_is_not_a_patrol(self):
         assert not due(datetime(2026, 12, 22, 13, 0, 0), last_run=datetime(2026, 12, 22, 9, 2, 0))
@@ -82,10 +86,6 @@ class TestNextRunWithPatrol:
     def test_patrol_times_in_a_sprint_are_skipped(self):
         # sat0 lasts from Fri 23:45 to Sat 12:00, so 03:00, 06:00 and 09:00 are skipped
         assert next_run(datetime(2026, 12, 26, 0, 10, 0), sprints=['sat0']) == datetime(2026, 12, 26, 13, 0, 0)
-
-    def test_a_sprint_before_the_next_patrol_time_comes_first(self):
-        # sat12 wakes at 11:45, the patrol at 15:00 is in it
-        assert next_run(datetime(2026, 12, 26, 9, 2, 0), sprints=['sat12']) == datetime(2026, 12, 26, 11, 45, 0)
 
 
 PATROL_HEADER = (

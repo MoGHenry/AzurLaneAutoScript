@@ -335,10 +335,13 @@ def latest_refresh_point(now, server_update):
     return latest
 
 
-def patrol_due(now, last_run, period_remain, sprints, server_update):
+def patrol_due(now, last_run, period_remain, sprints, server_update, delay):
     """
     A run is a patrol if no refresh point has passed since the last run, however many patrol times it missed.
     Past a refresh point, it is the refresh run, without patrol first. A run in a sprint is the sprint.
+
+    A run that ended between the latest refresh point and its delay, such as one woken late for a patrol,
+    was not the refresh run, so the refresh run after it is still due.
 
     Args:
         now (datetime): Server time now, naive.
@@ -346,13 +349,16 @@ def patrol_due(now, last_run, period_remain, sprints, server_update):
         period_remain (timedelta): Exercise period remain, 0 if unknown
         sprints (list[str]): Checked sprints, such as ['sat18', 'sun18']
         server_update (str, list[str]): Refresh points, such as "00:00, 12:00, 18:00"
+        delay (int): Minutes after refresh point, limited in 0 to 120
 
     Returns:
         bool:
     """
     if sprint_active(period_remain, sprints) is not None:
         return False
-    return latest_refresh_point(now, server_update) <= last_run
+    delay = limit_in(delay, 0, REFRESH_RUN_DELAY_MAX)
+    refresh_run = latest_refresh_point(now, server_update) + timedelta(minutes=delay)
+    return refresh_run <= last_run
 
 
 def opportunistic_choice(self_rank, ranks, baseline):
@@ -774,9 +780,8 @@ class Exercise(ExerciseCombat):
         cross_month = self._task_next_run_server('OpsiCrossMonth')
         if cross_month is None:
             return False
-        now = datetime.now(JST)
-        _, period_end = exercise_period(now)
-        sprint = sprint_active(period_end - now, sprints)
+        period_end, period_remain = self._period_from_date()
+        sprint = sprint_active(period_remain, sprints)
         if sprint is None:
             return False
         # JP server time is JST
@@ -920,6 +925,20 @@ class Exercise(ExerciseCombat):
         logger.info(f'Sprint push: {title}, {content}')
         handle_notify(self.config.ExerciseSprint_OnePushConfig, title=title, content=content)
 
+    @staticmethod
+    def _period_from_date():
+        """
+        Exercise period from the date, for a run that has not read OCR_PERIOD_REMAIN.
+        Checked on JP only, whose server time is JST.
+
+        Returns:
+            datetime: End of exercise period, aware
+            timedelta: Exercise period remain
+        """
+        now = datetime.now(JST)
+        _, period_end = exercise_period(now)
+        return period_end, period_end - now
+
     def _patrol_on(self):
         """
         Patrol reads ranks, which is tested on JP only.
@@ -942,10 +961,10 @@ class Exercise(ExerciseCombat):
         now = datetime.now() - server_time_offset()
         last_run = self.config.Exercise_RunRecord - server_time_offset()
         logger.attr('Exercise_last_run', last_run)
-        # This runs before page_exercise, so the period comes from the date. JP server time is JST.
-        _, period_end = exercise_period(datetime.now(JST))
-        period_remain = period_end - datetime.now(JST)
-        return patrol_due(now, last_run, period_remain, sprints, server_update=self.config.Scheduler_ServerUpdate)
+        # This runs before page_exercise, so the period comes from the date
+        _, period_remain = self._period_from_date()
+        return patrol_due(now, last_run, period_remain, sprints, server_update=self.config.Scheduler_ServerUpdate,
+                          delay=self.config.Exercise_RefreshDelay)
 
     def _opportunistic_attacked(self):
         """
@@ -973,7 +992,10 @@ class Exercise(ExerciseCombat):
         reading = self._read_exercise_page()
         choice = opportunistic_choice(
             self_rank=reading['self_rank'], ranks=reading['ranks'], baseline=reading['baseline'])
-        logger.attr('Opportunistic_attack', choice)
+        if choice is None:
+            logger.info('No opponent has risen clearly')
+        else:
+            logger.info(f'Opponent {choice} has risen clearly, attack it')
         record_patrol(
             self.config.config_name, self_rank=reading['self_rank'], self_score=reading['self_score'],
             ranks=reading['ranks'], baseline=reading['baseline'], opportunistic=choice)
@@ -1000,7 +1022,7 @@ class Exercise(ExerciseCombat):
         if attacked:
             logger.info('Opportunistic attack made since the latest refresh point, skip patrol')
         else:
-            # Exercise remain updates without restart
+            # Exercise remain updates without restart, opponent ranks do not (measured on JP, 2026-12-14, #55)
             self.ui_ensure(page_exercise)
             self.remain = OCR_EXERCISE_REMAIN.ocr(self.device.image)
             if self.remain < PATROL_REMAIN_MIN:
@@ -1010,8 +1032,7 @@ class Exercise(ExerciseCombat):
 
         # One opportunistic attack at most, so after it the next run is the refresh run or a sprint
         now = datetime.now() - server_time_offset()
-        _, period_end = exercise_period(datetime.now(JST))
-        period_remain = period_end - datetime.now(JST)
+        _, period_remain = self._period_from_date()
         next_run = exercise_next_run(
             now, period_remain, sprints, server_update=self.config.Scheduler_ServerUpdate,
             delay=self.config.Exercise_RefreshDelay, patrol=not attacked)
@@ -1076,9 +1097,11 @@ class Exercise(ExerciseCombat):
         # Scheduler
         with self.config.multi_set():
             self.config.set_record(Exercise_OpponentRefreshValue=self.opponent_change_count)
-            # The next patrol tells itself from the refresh run by this
-            self.config.Exercise_RunRecord = datetime.now().replace(microsecond=0)
             if self.remain <= self.preserve or self.opponent_change_count >= 5:
+                if self._patrol_on():
+                    # The next patrol tells itself from the refresh run by this.
+                    # A run delayed to retry below has not finished, so it does not count.
+                    self.config.Exercise_RunRecord = datetime.now().replace(microsecond=0)
                 delay = self.config.Exercise_RefreshDelay
                 logger.attr('Exercise_RefreshDelay', delay)
                 now = datetime.now() - server_time_offset()
