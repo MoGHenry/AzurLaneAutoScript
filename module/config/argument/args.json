@@ -7740,18 +7740,18 @@
         "validate": "datetime"
       },
       "BaselineRank": {
-        "type": "input",
+        "type": "stored",
         "value": "",
         "display": "hide"
       },
       "RunRecord": {
-        "type": "datetime",
+        "type": "stored",
         "value": "2020-01-01 00:00:00",
         "validate": "datetime",
         "display": "hide"
       },
       "OpportunisticRecord": {
-        "type": "datetime",
+        "type": "stored",
         "value": "2020-01-01 00:00:00",
         "validate": "datetime",
         "display": "hide"

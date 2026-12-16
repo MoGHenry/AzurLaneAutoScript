@@ -682,14 +682,18 @@ Exercise:
   LowHpConfirmWait: 0.1
   OpponentRefreshValue: 0
   OpponentRefreshRecord: 2020-01-01 00:00:00
+  # Type stored, or config_update() resets a hidden value to its default at each load
   BaselineRank:
     value: ''
+    type: stored
     display: hide
   RunRecord:
     value: 2020-01-01 00:00:00
+    type: stored
     display: hide
   OpportunisticRecord:
     value: 2020-01-01 00:00:00
+    type: stored
     display: hide
 ExerciseSprint:
   Fri18: false
