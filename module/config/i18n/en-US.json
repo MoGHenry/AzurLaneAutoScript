@@ -3070,15 +3070,15 @@
     },
     "Overview": {
       "Scheduler": "Scheduler",
+      "Exercise": "Exercise",
+      "ExerciseCount": "{win} W {lose} L ({opportunistic_lose} opportunistic L)",
       "Log": "Log",
       "Running": "Running",
       "Pending": "Pending",
       "Waiting": "Waiting",
       "NoTask": "No Task",
       "Oil": "Oil",
-      "Coin": "Coin",
-      "Exercise": "Exercise",
-      "ExerciseCount": "{win} W {lose} L ({opportunistic_lose} opportunistic L)"
+      "Coin": "Coin"
     },
     "AddAlas": {
       "PopupTitle": "Add new config",

@@ -47,6 +47,9 @@ MenuDevelop:
 
 Overview:
   Scheduler:
+  # Away from Oil and Coin, which add/mail-storage-48 adds too, so the deploy rebuild merges both
+  Exercise:
+  ExerciseCount:
   Log:
   Running:
   Pending:
@@ -54,8 +57,6 @@ Overview:
   NoTask:
   Oil:
   Coin:
-  Exercise:
-  ExerciseCount:
 
 AddAlas:
   PopupTitle:

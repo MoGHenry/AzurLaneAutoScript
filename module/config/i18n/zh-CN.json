@@ -3070,15 +3070,15 @@
     },
     "Overview": {
       "Scheduler": "调度器",
+      "Exercise": "本期演习",
+      "ExerciseCount": "{win} 胜 {lose} 负（顺手负 {opportunistic_lose}）",
       "Log": "日志",
       "Running": "运行中",
       "Pending": "队列中",
       "Waiting": "等待中",
       "NoTask": "无任务",
       "Oil": "石油",
-      "Coin": "金币",
-      "Exercise": "本期演习",
-      "ExerciseCount": "{win} 胜 {lose} 负（顺手负 {opportunistic_lose}）"
+      "Coin": "金币"
     },
     "AddAlas": {
       "PopupTitle": "添加新配置",

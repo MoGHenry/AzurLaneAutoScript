@@ -3070,15 +3070,15 @@
     },
     "Overview": {
       "Scheduler": "スケジューラー",
+      "Exercise": "今期の演習",
+      "ExerciseCount": "{win} 勝 {lose} 敗（ついで攻撃の敗北 {opportunistic_lose}）",
       "Log": "ログ",
       "Running": "実行中",
       "Pending": "隊列中",
       "Waiting": "Waiting",
       "NoTask": "No Task",
       "Oil": "燃料",
-      "Coin": "資金",
-      "Exercise": "今期の演習",
-      "ExerciseCount": "{win} 勝 {lose} 敗（ついで攻撃の敗北 {opportunistic_lose}）"
+      "Coin": "資金"
     },
     "AddAlas": {
       "PopupTitle": "新しいコンフィグを追加",
