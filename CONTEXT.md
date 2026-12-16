@@ -129,6 +129,11 @@ Each entry holds what the diff does not say: what other work can use, what the b
 - On JP the opponent ranks are grey, about (198, 199, 206): read with `letter=(200, 205, 215)`; `letter=(255, 255, 255)` reads them as 0. Own score and rank are white and take `letter=(255, 255, 255)`; the grey letter at `threshold=96` read own score 359 as 3859.
 - The game swaps the 4 opponents as soon as a won fight is back on page_exercise: one new screenshot then read the new set right (2026-12-15).
 
+**`fix/event-a1-edge-corner-70`** (#70), from `upstream/master`, listed last:
+- `event_20261216_cn` A1, and A2/A3, which inherit its `Config`, set `MAP_ENSURE_EDGE_INSIGHT_CORNER = 'bottom'`: on the map's right half the upper edge reads as `0 hori` against the dark background, so an upward `ensure_edge_insight()` swipes off the map until `MapDetectionError` or `GameTooManyClickError`. Nothing for other work to use.
+- Lesson: a map that fails only some runs may be `random_direction()` picking the bad edge, first clear or not; compare the `Map swipe` after `Ensure edge in sight.` in failing and passing logs.
+- Leaves the list when the event ends or upstream sets the corner itself.
+
 ## Phone Alas
 
 The cloud phone (the 星界云 5G plan, x86_64, root adb shell) runs Alas in a chroot of the `python:3.7-slim-bookworm` image, with the same packages as the `alas:py37` image, at `/data/local/alas` on the phone. Its serial and the phone's own whitelisted IP are in `.claude/device.local.md`.
