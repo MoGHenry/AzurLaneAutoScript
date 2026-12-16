@@ -102,6 +102,23 @@ class TestRecordExercise:
         assert lines[1] == '2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3'
         assert lines[11] == '2026-12-17T13:00:00+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3'
 
+    def test_old_rows_of_a_loss_or_a_score_unread_follow_the_same_rules(self, config_dir):
+        old_header = HEADER[:-len(',base,bonus')]
+        with open(config_dir / 'alas.exercise.csv', 'w', encoding='utf-8', newline='') as f:
+            f.write(old_header + '\n')
+            f.write('2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,lose,465,684\n')
+            f.write('2026-12-16T19:54:12+09:00,refresh,1,278,278,中佐,11642,465,684,win,,\n')
+            f.write('2026-12-16T19:54:55+09:00,refresh,2,203,203,中佐,14982,465,,win,357,702\n')
+            f.write('2026-12-16T19:55:17+09:00,refresh,1,69,69,中佐,1557,465,684,,357,702\n')
+
+        record_exercise('alas', fight(), now=datetime(2026, 12, 17, 13, 0, 0, tzinfo=JST))
+
+        with open(config_dir / 'alas.exercise.csv', encoding='utf-8', newline='') as f:
+            lines = f.read().splitlines()
+        assert [line.split(',')[-2:] for line in lines[1:5]] == [
+            ['0', '0'], ['15', ''], ['', ''], ['', ''],
+        ]
+
     def test_a_file_that_cannot_be_written_does_not_raise(self, config_dir):
         os.rmdir('config')
 
@@ -148,7 +165,7 @@ class TestExercisePeriodRecord:
             '2026-12-28,1,1,0,17,1,0,0,0,0,1,1,0,0',
         ]
 
-    def test_a_bonus_unread_or_a_result_unknown_adds_nothing(self, config_dir):
+    def test_a_bonus_unread_or_a_result_unknown_adds_no_bonus(self, config_dir):
         record_exercise('alas', fight(), now=datetime(2026, 12, 26, 18, 0, 0, tzinfo=JST))
         record_exercise('alas', fight(self_score_after=None), now=datetime(2026, 12, 26, 18, 1, 0, tzinfo=JST))
         record_exercise('alas', fight(result=None), now=datetime(2026, 12, 26, 18, 2, 0, tzinfo=JST))
@@ -246,6 +263,13 @@ class TestExerciseBase:
             'colonel_at_1050_out_of_top_1000', 'colonel_below_1050_in_top_1000'])
     def test_a_win_scores_the_base_of_the_title_before_it(self, score, rank, base):
         assert exercise_base(score, rank) == base
+
+    def test_a_score_of_general_with_rank_unread_has_no_base(self):
+        # General or Colonel, decided by the rank
+        assert exercise_base(1050, None) is None
+
+    def test_a_score_below_general_needs_no_rank(self):
+        assert exercise_base(849, None) == 15
 
 
 class TestExerciseBonus:

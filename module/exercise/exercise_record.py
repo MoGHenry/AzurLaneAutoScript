@@ -112,9 +112,7 @@ def record_exercise(config_name, row, now=None):
     file = filepath_exercise_record(config_name)
     upgrade_exercise_record(file)
     row = dict(row)
-    row['base'] = exercise_win_base(row['result'], row['self_score_before'], row['self_rank_before'])
-    row['bonus'] = exercise_bonus(row['result'], row['self_score_before'], row['self_score_after'],
-                                  row['self_rank_before'])
+    row['base'], row['bonus'] = exercise_row_score(row)
     append_record(file, EXERCISE_FIELDS, row, now=now)
     rebuild_exercise_period(config_name)
 
@@ -139,12 +137,7 @@ def upgrade_exercise_record(file):
 
     logger.info(f'Upgrade exercise record to columns: {EXERCISE_FIELDS}')
     for row in rows:
-        result = row.get('result')
-        score_before = cell_int(row.get('self_score_before'))
-        score_after = cell_int(row.get('self_score_after'))
-        rank_before = cell_int(row.get('self_rank_before'))
-        row['base'] = exercise_win_base(result, score_before, rank_before)
-        row['bonus'] = exercise_bonus(result, score_before, score_after, rank_before)
+        row['base'], row['bonus'] = exercise_row_score(row)
 
     temp = f'{file}.tmp'
     try:
@@ -256,10 +249,13 @@ def exercise_base(score, rank):
         rank (int): Own rank before the fight, None if unread
 
     Returns:
-        int: Base score a win gets
+        int: Base score a win gets. None if the score is of a general but rank unread, so the title is unknown.
     """
-    if score >= GENERAL_SCORE and rank is not None and rank <= GENERAL_RANK:
-        return GENERAL_BASE
+    if score >= GENERAL_SCORE:
+        if rank is None:
+            return None
+        if rank <= GENERAL_RANK:
+            return GENERAL_BASE
     for lowest, base in TITLE_BASE:
         if score >= lowest:
             return base
@@ -274,7 +270,7 @@ def exercise_win_base(result, score_before, rank_before):
         rank_before (int): None if unread
 
     Returns:
-        int: Base score the fight got, 0 for a loss. None if result unknown or score unread.
+        int: Base score the fight got, 0 for a loss. None if result or title unknown, or score unread.
     """
     if result == 'lose':
         return 0
@@ -297,16 +293,37 @@ def exercise_bonus(result, score_before, score_after, rank_before):
         rank_before (int): None if unread
 
     Returns:
-        int: Bonus score, None if result unknown or a score unread
+        int: Bonus score, None if result or title unknown, or a score unread
     """
     if result == 'lose':
         return 0
     elif result == 'win':
         if score_before is None or score_after is None:
             return None
-        return score_after - score_before - exercise_base(score_before, rank_before)
+        base = exercise_base(score_before, rank_before)
+        if base is None:
+            return None
+        return score_after - score_before - base
     else:
         return None
+
+
+def exercise_row_score(row):
+    """
+    Args:
+        row (dict): A row of exercise record, values in int or str. None or '' for a value unread.
+
+    Returns:
+        int: Base score, see exercise_win_base()
+        int: Bonus score, see exercise_bonus()
+    """
+    result = row.get('result')
+    score_before = cell_int(row.get('self_score_before'))
+    score_after = cell_int(row.get('self_score_after'))
+    rank_before = cell_int(row.get('self_rank_before'))
+    base = exercise_win_base(result, score_before, rank_before)
+    bonus = exercise_bonus(result, score_before, score_after, rank_before)
+    return base, bonus
 
 
 def read_exercise_rows(config_name, start=None, end=None):
@@ -375,13 +392,9 @@ def summarize_exercise_rows(rows):
             continue
         summary['count'] += 1
         summary[result] += 1
-        score_before = cell_int(row.get('self_score_before'))
-        score_after = cell_int(row.get('self_score_after'))
-        rank_before = cell_int(row.get('self_rank_before'))
-        base = exercise_win_base(result, score_before, rank_before)
+        base, bonus = exercise_row_score(row)
         if base is not None:
             summary['base'] += base
-        bonus = exercise_bonus(result, score_before, score_after, rank_before)
         if bonus is not None:
             summary['bonus'] += bonus
     if rows:
