@@ -85,7 +85,7 @@ def update_baseline(baseline, ranks):
 
 EXERCISE_FIELDS = [
     'time', 'type', 'opponent', 'opponent_rank', 'opponent_baseline_rank', 'opponent_title', 'opponent_main_power',
-    'self_rank_before', 'self_score_before', 'result', 'self_rank_after', 'self_score_after',
+    'self_rank_before', 'self_score_before', 'result', 'self_rank_after', 'self_score_after', 'base', 'bonus',
 ]
 
 
@@ -106,10 +106,55 @@ def record_exercise(config_name, row, now=None):
 
     Args:
         config_name (str):
-        row (dict): Values of EXERCISE_FIELDS but `time`. None for a value unread.
+        row (dict): Values of EXERCISE_FIELDS but `time`, `base` and `bonus`. None for a value unread.
         now (datetime): Defaults to now.
     """
-    append_record(filepath_exercise_record(config_name), EXERCISE_FIELDS, row, now=now)
+    file = filepath_exercise_record(config_name)
+    upgrade_exercise_record(file)
+    row = dict(row)
+    row['base'] = exercise_win_base(row['result'], row['self_score_before'], row['self_rank_before'])
+    row['bonus'] = exercise_bonus(row['result'], row['self_score_before'], row['self_score_after'],
+                                  row['self_rank_before'])
+    append_record(file, EXERCISE_FIELDS, row, now=now)
+    rebuild_exercise_period(config_name)
+
+
+def upgrade_exercise_record(file):
+    """
+    Rewrite a record of older columns to EXERCISE_FIELDS.
+    Old rows get `base` and `bonus` from their own scores, the same way new rows do.
+
+    Args:
+        file (str):
+    """
+    try:
+        with open(file, 'r', encoding='utf-8', newline='') as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames is None or reader.fieldnames == EXERCISE_FIELDS:
+                return
+            rows = list(reader)
+    except OSError:
+        # No record yet
+        return
+
+    logger.info(f'Upgrade exercise record to columns: {EXERCISE_FIELDS}')
+    for row in rows:
+        result = row.get('result')
+        score_before = cell_int(row.get('self_score_before'))
+        score_after = cell_int(row.get('self_score_after'))
+        rank_before = cell_int(row.get('self_rank_before'))
+        row['base'] = exercise_win_base(result, score_before, rank_before)
+        row['bonus'] = exercise_bonus(result, score_before, score_after, rank_before)
+
+    temp = f'{file}.tmp'
+    try:
+        with open(temp, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=EXERCISE_FIELDS, lineterminator='\n', extrasaction='ignore')
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(temp, file)
+    except OSError as e:
+        logger.warning(f'Failed to upgrade {file}: {e}')
 
 
 def append_record(file, fields, row, now=None):
@@ -221,35 +266,58 @@ def exercise_base(score, rank):
     return TITLE_BASE[-1][1]
 
 
+def exercise_win_base(result, score_before, rank_before):
+    """
+    Args:
+        result (str): 'win', 'lose', or None if unknown
+        score_before (int): None if unread
+        rank_before (int): None if unread
+
+    Returns:
+        int: Base score the fight got, 0 for a loss. None if result unknown or score unread.
+    """
+    if result == 'lose':
+        return 0
+    elif result == 'win':
+        if score_before is None:
+            return None
+        return exercise_base(score_before, rank_before)
+    else:
+        return None
+
+
 def exercise_bonus(result, score_before, score_after, rank_before):
     """
     A win scores base and bonus, bonus = score after - score before - base. A loss scores nothing.
 
     Args:
-        result (str): 'win' or 'lose'
+        result (str): 'win', 'lose', or None if unknown
         score_before (int): None if unread
         score_after (int): None if unread
         rank_before (int): None if unread
 
     Returns:
-        int: Bonus score, None if a score is unread
+        int: Bonus score, None if result unknown or a score unread
     """
     if result == 'lose':
         return 0
-    if score_before is None or score_after is None:
+    elif result == 'win':
+        if score_before is None or score_after is None:
+            return None
+        return score_after - score_before - exercise_base(score_before, rank_before)
+    else:
         return None
-    return score_after - score_before - exercise_base(score_before, rank_before)
 
 
-def read_exercise_rows(config_name, start, end):
+def read_exercise_rows(config_name, start=None, end=None):
     """
     Args:
         config_name (str):
-        start (datetime): Aware datetime
-        end (datetime): Aware datetime
+        start (datetime): Aware datetime. None for no lower bound.
+        end (datetime): Aware datetime. None for no upper bound.
 
     Returns:
-        list[dict]: Rows of exercise record from start to end, values in str
+        list[dict]: Rows of exercise record from start to end, values in str, with `time` parsed to datetime
     """
     try:
         with open(filepath_exercise_record(config_name), 'r', encoding='utf-8', newline='') as f:
@@ -264,8 +332,12 @@ def read_exercise_rows(config_name, start, end):
         except (TypeError, ValueError):
             # A row cut short or edited by hand
             continue
-        if start <= time < end:
-            out.append(row)
+        if start is not None and time < start:
+            continue
+        if end is not None and time >= end:
+            continue
+        row['time'] = time
+        out.append(row)
     return out
 
 
@@ -283,6 +355,43 @@ def cell_int(value):
         return None
 
 
+def summarize_exercise_rows(rows):
+    """
+    Args:
+        rows (list[dict]): Rows of exercise record
+
+    Returns:
+        dict: count, win, lose, base, bonus, and own rank and score before the first fight and after the last.
+            Count is wins and losses, a fight of unknown result is left out.
+            Base and bonus count the fights with them read. Rank and score are None if unread or no fight.
+    """
+    summary = {
+        'count': 0, 'win': 0, 'lose': 0, 'base': 0, 'bonus': 0,
+        'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
+    }
+    for row in rows:
+        result = row.get('result')
+        if result not in ['win', 'lose']:
+            continue
+        summary['count'] += 1
+        summary[result] += 1
+        score_before = cell_int(row.get('self_score_before'))
+        score_after = cell_int(row.get('self_score_after'))
+        rank_before = cell_int(row.get('self_rank_before'))
+        base = exercise_win_base(result, score_before, rank_before)
+        if base is not None:
+            summary['base'] += base
+        bonus = exercise_bonus(result, score_before, score_after, rank_before)
+        if bonus is not None:
+            summary['bonus'] += bonus
+    if rows:
+        summary['self_rank_before'] = cell_int(rows[0].get('self_rank_before'))
+        summary['self_score_before'] = cell_int(rows[0].get('self_score_before'))
+        summary['self_rank_after'] = cell_int(rows[-1].get('self_rank_after'))
+        summary['self_score_after'] = cell_int(rows[-1].get('self_score_after'))
+    return summary
+
+
 def read_exercise_summary(config_name, start, end, run_type=None):
     """
     Sum up the exercises Alas fought from start to end.
@@ -294,52 +403,91 @@ def read_exercise_summary(config_name, start, end, run_type=None):
         run_type (str): Count only this type, such as 'sprint'. None for every type.
 
     Returns:
-        dict: count, win, lose, bonus, and own rank and score before the first fight and after the last.
-            Bonus counts the fights with both scores read. Rank and score are None if unread or no fight.
+        dict: See summarize_exercise_rows()
     """
-    summary = {
-        'count': 0, 'win': 0, 'lose': 0, 'bonus': 0,
-        'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
-    }
     rows = read_exercise_rows(config_name, start, end)
     if run_type is not None:
         rows = [row for row in rows if row.get('type') == run_type]
-    for row in rows:
-        result = row.get('result')
-        if result not in ['win', 'lose']:
-            continue
-        summary['count'] += 1
-        summary[result] += 1
-        bonus = exercise_bonus(
-            result,
-            score_before=cell_int(row.get('self_score_before')),
-            score_after=cell_int(row.get('self_score_after')),
-            rank_before=cell_int(row.get('self_rank_before')),
-        )
-        if bonus is not None:
-            summary['bonus'] += bonus
-    if rows:
-        summary['self_rank_before'] = cell_int(rows[0].get('self_rank_before'))
-        summary['self_score_before'] = cell_int(rows[0].get('self_score_before'))
-        summary['self_rank_after'] = cell_int(rows[-1].get('self_rank_after'))
-        summary['self_score_after'] = cell_int(rows[-1].get('self_score_after'))
-    return summary
+    return summarize_exercise_rows(rows)
+
+
+# Types of exercise run that the period record splits, as `Exercise.run_type` sets
+PERIOD_TYPES = ['sprint', 'refresh', 'other', 'opportunistic']
+PERIOD_FIELDS = [
+    'period_start', 'count', 'win', 'lose', 'base', 'bonus',
+    'sprint_count', 'sprint_bonus', 'refresh_count', 'refresh_bonus',
+    'other_count', 'other_bonus', 'opportunistic_count', 'opportunistic_bonus',
+]
+
+
+def filepath_exercise_period(config_name):
+    """
+    Args:
+        config_name (str): Name of the Alas instance
+
+    Returns:
+        str: A file beside the instance config, one row an exercise period.
+    """
+    return f'./config/{config_name}.exercise_period.csv'
+
+
+def rebuild_exercise_period(config_name):
+    """
+    Rewrite the period record from the whole exercise record, so the two always agree.
+
+    Args:
+        config_name (str):
+    """
+    periods = {}
+    for row in read_exercise_rows(config_name):
+        start, _ = exercise_period(row['time'])
+        periods.setdefault(start, []).append(row)
+
+    out = []
+    for start in sorted(periods):
+        rows = periods[start]
+        summary = summarize_exercise_rows(rows)
+        period = {
+            'period_start': start.date().isoformat(),
+            'count': summary['count'],
+            'win': summary['win'],
+            'lose': summary['lose'],
+            'base': summary['base'],
+            'bonus': summary['bonus'],
+        }
+        for run_type in PERIOD_TYPES:
+            summary = summarize_exercise_rows([row for row in rows if row.get('type') == run_type])
+            period[f'{run_type}_count'] = summary['count']
+            period[f'{run_type}_bonus'] = summary['bonus']
+        out.append(period)
+
+    file = filepath_exercise_period(config_name)
+    temp = f'{file}.tmp'
+    try:
+        with open(temp, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=PERIOD_FIELDS, lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(out)
+        os.replace(temp, file)
+    except OSError as e:
+        # Only a record, exercise must not stop for it
+        logger.warning(f'Failed to write {file}: {e}')
 
 
 def read_period_count(config_name, now=None):
     """
-    Count the exercises Alas fought in the current exercise period, for GUI to show.
+    Count the exercises Alas fought in the current exercise period and their bonus, for GUI to show.
 
     Args:
         config_name (str):
         now (datetime): Aware datetime. Defaults to now.
 
     Returns:
-        dict: Such as {'win': 12, 'lose': 3}
+        dict: Such as {'win': 12, 'lose': 3, 'bonus': 7}
     """
     start, end = exercise_period(now)
     summary = read_exercise_summary(config_name, start, end)
-    return {'win': summary['win'], 'lose': summary['lose']}
+    return {'win': summary['win'], 'lose': summary['lose'], 'bonus': summary['bonus']}
 
 
 def sprint_push_text(config_name, sprint, sprint_summary, period_summary):

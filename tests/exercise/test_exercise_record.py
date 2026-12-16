@@ -1,4 +1,5 @@
 import os
+import shutil
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -8,9 +9,11 @@ from module.exercise.exercise_record import (
     read_exercise_summary, sprint_push_text, update_baseline
 )
 
+FIXTURE_OLD_HEADER = os.path.join(os.path.dirname(__file__), 'fixtures', 'exercise_old_header.csv')
+
 HEADER = (
     'time,type,opponent,opponent_rank,opponent_baseline_rank,opponent_title,opponent_main_power,'
-    'self_rank_before,self_score_before,result,self_rank_after,self_score_after'
+    'self_rank_before,self_score_before,result,self_rank_after,self_score_after,base,bonus'
 )
 
 
@@ -25,7 +28,8 @@ def fight(**kwargs):
     row = dict(
         type='refresh', opponent=2, opponent_rank=526, opponent_baseline_rank=540, opponent_title='中尉',
         opponent_main_power=6145, self_rank_before=615, self_score_before=359,
-        result='win', self_rank_after=601, self_score_after=371,
+        # Lieutenant, base 17
+        result='win', self_rank_after=601, self_score_after=379,
     )
     row.update(kwargs)
     return row
@@ -38,18 +42,19 @@ class TestRecordExercise:
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
         assert lines == [
             HEADER,
-            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,371',
+            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3',
         ]
 
     def test_an_existing_file_gets_only_the_new_row(self, config_dir):
         record_exercise('alas', fight(), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
-        record_exercise('alas', fight(result='lose'), now=datetime(2026, 12, 15, 18, 2, 0, tzinfo=JST))
+        record_exercise('alas', fight(result='lose', self_rank_after=615, self_score_after=359),
+                        now=datetime(2026, 12, 15, 18, 2, 0, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
         assert lines[0] == HEADER
         assert lines[1:] == [
-            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,371',
-            '2026-12-15T18:02:00+09:00,refresh,2,526,540,中尉,6145,615,359,lose,601,371',
+            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3',
+            '2026-12-15T18:02:00+09:00,refresh,2,526,540,中尉,6145,615,359,lose,615,359,0,0',
         ]
 
     def test_values_unread_are_empty_cells(self, config_dir):
@@ -57,7 +62,19 @@ class TestRecordExercise:
         record_exercise('alas', row, now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,,17,'
+
+    def test_an_unknown_result_has_no_base_and_no_bonus(self, config_dir):
+        record_exercise('alas', fight(result=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
+
+        lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,,601,379,,'
+
+    def test_a_win_with_the_score_before_unread_has_no_base_and_no_bonus(self, config_dir):
+        record_exercise('alas', fight(self_score_before=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
+
+        lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,,win,601,379,,'
 
     def test_time_in_another_zone_is_written_in_jst(self, config_dir):
         # 04:01:23 New York (UTC-5) is 18:01:23 JST
@@ -67,10 +84,79 @@ class TestRecordExercise:
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
         assert lines[1].startswith('2026-12-15T18:01:23+09:00,')
 
+    def test_an_old_header_is_upgraded_and_its_rows_get_base_and_bonus(self, config_dir):
+        # The 10 fights the phone Alas recorded in the period from 2026-12-14, before base and bonus were columns
+        shutil.copy(FIXTURE_OLD_HEADER, config_dir / 'alas.exercise.csv')
+
+        record_exercise('alas', fight(), now=datetime(2026, 12, 17, 13, 0, 0, tzinfo=JST))
+
+        with open(config_dir / 'alas.exercise.csv', encoding='utf-8', newline='') as f:
+            lines = f.read().splitlines()
+        assert lines[0] == HEADER
+        assert len(lines) == 12
+        # Captain to Commander, base 15. Bonus from BWiki, checked by hand on 2026-12-17.
+        assert [line.split(',')[-2:] for line in lines[1:11]] == [
+            ['15', '3'], ['15', '0'], ['15', '0'], ['15', '0'], ['15', '1'],
+            ['15', '3'], ['15', '0'], ['15', '0'], ['15', '0'], ['15', '0'],
+        ]
+        assert lines[1] == '2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3'
+        assert lines[11] == '2026-12-17T13:00:00+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3'
+
     def test_a_file_that_cannot_be_written_does_not_raise(self, config_dir):
         os.rmdir('config')
 
         record_exercise('alas', fight(), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
+
+
+PERIOD_HEADER = (
+    'period_start,count,win,lose,base,bonus,sprint_count,sprint_bonus,refresh_count,refresh_bonus,'
+    'other_count,other_bonus,opportunistic_count,opportunistic_bonus'
+)
+
+
+class TestExercisePeriodRecord:
+    def read_period_lines(self, config_dir):
+        with open(config_dir / 'alas.exercise_period.csv', encoding='utf-8', newline='') as f:
+            return f.read().splitlines()
+
+    def test_the_real_fights_of_a_period_sum_up_to_bonus_7(self, config_dir):
+        shutil.copy(FIXTURE_OLD_HEADER, config_dir / 'alas.exercise.csv')
+
+        record_exercise('alas', fight(type='other', result='lose', self_rank_after=615, self_score_after=359),
+                        now=datetime(2026, 12, 17, 13, 0, 0, tzinfo=JST))
+
+        assert self.read_period_lines(config_dir) == [
+            PERIOD_HEADER,
+            # 10 wins of base 15, bonus 3+0+0+0+1+3+0+0+0+0
+            '2026-12-14,11,10,1,150,7,0,0,10,7,1,0,0,0',
+        ]
+
+    def test_each_period_gets_a_row_split_by_type(self, config_dir):
+        # Lieutenant, base 17, bonus 3
+        record_exercise('alas', fight(type='sprint'), now=datetime(2026, 12, 26, 18, 0, 0, tzinfo=JST))
+        record_exercise('alas', fight(type='refresh', result='lose', self_rank_after=615, self_score_after=359),
+                        now=datetime(2026, 12, 27, 0, 30, 0, tzinfo=JST))
+        record_exercise('alas', fight(type='opportunistic', self_score_after=382),
+                        now=datetime(2026, 12, 27, 6, 0, 0, tzinfo=JST))
+        # Next period
+        record_exercise('alas', fight(type='other', self_score_after=377),
+                        now=datetime(2026, 12, 28, 0, 30, 0, tzinfo=JST))
+
+        assert self.read_period_lines(config_dir) == [
+            PERIOD_HEADER,
+            '2026-12-14,3,2,1,34,9,1,3,1,0,0,0,1,6',
+            '2026-12-28,1,1,0,17,1,0,0,0,0,1,1,0,0',
+        ]
+
+    def test_a_bonus_unread_or_a_result_unknown_adds_nothing(self, config_dir):
+        record_exercise('alas', fight(), now=datetime(2026, 12, 26, 18, 0, 0, tzinfo=JST))
+        record_exercise('alas', fight(self_score_after=None), now=datetime(2026, 12, 26, 18, 1, 0, tzinfo=JST))
+        record_exercise('alas', fight(result=None), now=datetime(2026, 12, 26, 18, 2, 0, tzinfo=JST))
+
+        assert self.read_period_lines(config_dir) == [
+            PERIOD_HEADER,
+            '2026-12-14,2,2,0,34,3,0,0,2,3,0,0,0,0',
+        ]
 
 
 class TestExercisePeriod:
@@ -91,7 +177,7 @@ class TestExercisePeriod:
 
 
 class TestReadPeriodCount:
-    def test_counts_wins_and_losses_of_the_current_period_only(self, config_dir):
+    def test_counts_wins_losses_and_bonus_of_the_current_period_only(self, config_dir):
         # Last period
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 13, 23, 59, 59, tzinfo=JST))
         record_exercise('alas', fight(result='lose'), now=datetime(2026, 12, 13, 23, 59, 59, tzinfo=JST))
@@ -107,11 +193,12 @@ class TestReadPeriodCount:
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 28, 0, 0, 0, tzinfo=JST))
 
         count = read_period_count('alas', now=datetime(2026, 12, 27, 23, 59, 59, tzinfo=JST))
-        assert count == {'win': 3, 'lose': 2}
+        # Each win bonus 3
+        assert count == {'win': 3, 'lose': 2, 'bonus': 9}
 
     def test_no_file_counts_nothing(self, config_dir):
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 0, 'lose': 0}
+        assert count == {'win': 0, 'lose': 0, 'bonus': 0}
 
     def test_a_row_with_a_broken_time_is_skipped(self, config_dir):
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 20, tzinfo=JST))
@@ -120,7 +207,7 @@ class TestReadPeriodCount:
             f.write('\n')
 
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 1, 'lose': 0}
+        assert count == {'win': 1, 'lose': 0, 'bonus': 3}
 
 
 class TestBaselineRank:
@@ -173,6 +260,9 @@ class TestExerciseBonus:
     def test_a_win_with_a_score_unread_has_no_bonus(self, before, after):
         assert exercise_bonus('win', score_before=before, score_after=after, rank_before=601) is None
 
+    def test_a_fight_of_unknown_result_has_no_bonus(self):
+        assert exercise_bonus(None, score_before=420, score_after=438, rank_before=601) is None
+
 
 def jst(day, hour, minute):
     return datetime(2026, 12, day, hour, minute, 0, tzinfo=JST)
@@ -200,7 +290,7 @@ class TestReadExerciseSummary:
     def test_a_sprint_counts_its_own_fights(self, sprint_record):
         summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
         assert summary == {
-            'count': 3, 'win': 2, 'lose': 1, 'bonus': 5,
+            'count': 3, 'win': 2, 'lose': 1, 'base': 30, 'bonus': 5,
             'self_rank_before': 601, 'self_score_before': 420, 'self_rank_after': 570, 'self_score_after': 455,
         }
 
@@ -221,7 +311,7 @@ class TestReadExerciseSummary:
     def test_no_record_is_an_empty_summary(self, config_dir):
         summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
         assert summary == {
-            'count': 0, 'win': 0, 'lose': 0, 'bonus': 0,
+            'count': 0, 'win': 0, 'lose': 0, 'base': 0, 'bonus': 0,
             'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
         }
 

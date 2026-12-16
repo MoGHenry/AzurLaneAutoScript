@@ -3122,6 +3122,7 @@
       "Scheduler": "Scheduler",
       "Exercise": "Exercise",
       "ExerciseCount": "{win} W {lose} L",
+      "ExerciseBonus": "Exercise bonus",
       "Log": "Log",
       "Running": "Running",
       "Pending": "Pending",

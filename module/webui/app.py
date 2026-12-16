@@ -629,10 +629,12 @@ class AlasGUI(Frame):
                 amount = resource.get(name, "—")
                 put_text(t(f"Gui.Overview.{name}")).style("--overview-resource-name--")
                 put_text(str(amount)).style("--overview-resource-amount--")
-            # Wins and losses of the current exercise period, from the exercise record
+            # Wins, losses and bonus of the current exercise period, from the exercise record
             count = read_period_count(self.alas_name)
             put_text(t("Gui.Overview.Exercise")).style("--overview-resource-name--")
             put_text(t("Gui.Overview.ExerciseCount", **count)).style("--overview-resource-amount--")
+            put_text(t("Gui.Overview.ExerciseBonus")).style("--overview-resource-name--")
+            put_text(str(count["bonus"])).style("--overview-resource-amount--")
 
     def alas_update_overview_task(self) -> None:
         if not self.visible:

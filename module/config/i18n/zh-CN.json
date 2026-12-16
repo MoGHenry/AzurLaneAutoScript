@@ -3122,6 +3122,7 @@
       "Scheduler": "调度器",
       "Exercise": "本期演习",
       "ExerciseCount": "{win} 胜 {lose} 负",
+      "ExerciseBonus": "本期额外积分",
       "Log": "日志",
       "Running": "运行中",
       "Pending": "队列中",
