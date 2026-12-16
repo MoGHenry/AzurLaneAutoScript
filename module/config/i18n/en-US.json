@@ -3071,7 +3071,7 @@
     "Overview": {
       "Scheduler": "Scheduler",
       "Exercise": "Exercise",
-      "ExerciseCount": "{win} W {lose} L ({opportunistic_lose} opportunistic L)",
+      "ExerciseCount": "{win} W {lose} L",
       "Log": "Log",
       "Running": "Running",
       "Pending": "Pending",

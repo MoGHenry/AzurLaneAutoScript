@@ -3071,7 +3071,7 @@
     "Overview": {
       "Scheduler": "调度器",
       "Exercise": "本期演习",
-      "ExerciseCount": "{win} 胜 {lose} 负（顺手负 {opportunistic_lose}）",
+      "ExerciseCount": "{win} 胜 {lose} 负",
       "Log": "日志",
       "Running": "运行中",
       "Pending": "队列中",

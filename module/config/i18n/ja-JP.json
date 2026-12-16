@@ -3071,7 +3071,7 @@
     "Overview": {
       "Scheduler": "スケジューラー",
       "Exercise": "今期の演習",
-      "ExerciseCount": "{win} 勝 {lose} 敗（ついで攻撃の敗北 {opportunistic_lose}）",
+      "ExerciseCount": "{win} 勝 {lose} 敗",
       "Log": "ログ",
       "Running": "実行中",
       "Pending": "隊列中",

@@ -90,7 +90,7 @@ class TestExercisePeriod:
 
 
 class TestReadPeriodCount:
-    def test_counts_wins_losses_and_opportunistic_losses_of_the_current_period_only(self, config_dir):
+    def test_counts_wins_and_losses_of_the_current_period_only(self, config_dir):
         # Last period
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 13, 23, 59, 59, tzinfo=JST))
         record_exercise('alas', fight(result='lose'), now=datetime(2026, 12, 13, 23, 59, 59, tzinfo=JST))
@@ -106,11 +106,11 @@ class TestReadPeriodCount:
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 28, 0, 0, 0, tzinfo=JST))
 
         count = read_period_count('alas', now=datetime(2026, 12, 27, 23, 59, 59, tzinfo=JST))
-        assert count == {'win': 3, 'lose': 2, 'opportunistic_lose': 1}
+        assert count == {'win': 3, 'lose': 2}
 
     def test_no_file_counts_nothing(self, config_dir):
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 0, 'lose': 0, 'opportunistic_lose': 0}
+        assert count == {'win': 0, 'lose': 0}
 
     def test_a_row_with_a_broken_time_is_skipped(self, config_dir):
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 20, tzinfo=JST))
@@ -119,7 +119,7 @@ class TestReadPeriodCount:
             f.write('\n')
 
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 1, 'lose': 0, 'opportunistic_lose': 0}
+        assert count == {'win': 1, 'lose': 0}
 
 
 class TestBaselineRank:

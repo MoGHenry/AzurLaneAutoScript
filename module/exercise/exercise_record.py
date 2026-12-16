@@ -136,10 +136,10 @@ def read_period_count(config_name, now=None):
         now (datetime): Aware datetime. Defaults to now.
 
     Returns:
-        dict: Such as {'win': 12, 'lose': 3, 'opportunistic_lose': 1}
+        dict: Such as {'win': 12, 'lose': 3}
     """
     start, end = exercise_period(now)
-    count = {'win': 0, 'lose': 0, 'opportunistic_lose': 0}
+    count = {'win': 0, 'lose': 0}
     try:
         with open(filepath_exercise_record(config_name), 'r', encoding='utf-8', newline='') as f:
             rows = list(csv.DictReader(f))
@@ -159,6 +159,4 @@ def read_period_count(config_name, now=None):
             count['win'] += 1
         elif result == 'lose':
             count['lose'] += 1
-            if row.get('type') == 'opportunistic':
-                count['opportunistic_lose'] += 1
     return count
