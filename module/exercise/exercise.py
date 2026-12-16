@@ -290,7 +290,8 @@ class Exercise(ExerciseCombat):
 
     def _game_restart(self):
         """
-        Restart the game, as opponent ranks on page_exercise update only after a restart.
+        Restart the game, as opponent ranks on page_exercise update only after a restart,
+        not after re-entering the page (measured on JP, 2026-12-14).
 
         Restart manually rather than LoginHandler.app_restart(),
         which delays the current task, Exercise, to the next server update.
@@ -305,7 +306,7 @@ class Exercise(ExerciseCombat):
         LoginHandler(self.config, self.device).handle_app_login()
 
     def run(self):
-        # Refresh run, restart to read fresh ranks
+        # Every run is a refresh run for now, retries included, so every run restarts to read fresh ranks
         self._game_restart()
         self.ui_ensure(page_exercise)
 
