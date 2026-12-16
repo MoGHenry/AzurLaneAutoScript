@@ -681,6 +681,9 @@ Exercise:
   LowHpConfirmWait: 0.1
   OpponentRefreshValue: 0
   OpponentRefreshRecord: 2020-01-01 00:00:00
+  BaselineRank:
+    value: ''
+    display: hide
 Sos:
   Chapter:
     value: 3

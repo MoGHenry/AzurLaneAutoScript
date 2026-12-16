@@ -2396,6 +2396,10 @@
     "OpponentRefreshRecord": {
       "name": "Exercise.OpponentRefreshRecord.name",
       "help": "Exercise.OpponentRefreshRecord.help"
+    },
+    "BaselineRank": {
+      "name": "演習相手の基準順位",
+      "help": "自動更新される値。この 4 人の相手それぞれを最初に読んだ順位で、Alas が戦うか相手を更新すると読み直す"
     }
   },
   "Sos": {
@@ -3072,7 +3076,9 @@
       "Waiting": "Waiting",
       "NoTask": "No Task",
       "Oil": "燃料",
-      "Coin": "資金"
+      "Coin": "資金",
+      "Exercise": "今期の演習",
+      "ExerciseCount": "{win} 勝 {lose} 敗（ついで攻撃の敗北 {opportunistic_lose}）"
     },
     "AddAlas": {
       "PopupTitle": "新しいコンフィグを追加",

@@ -2396,6 +2396,10 @@
     "OpponentRefreshRecord": {
       "name": "演習對手刷新紀錄時間",
       "help": ""
+    },
+    "BaselineRank": {
+      "name": "演習對手基準排名",
+      "help": "自動更新的數值，這批 4 個對手每人第一次讀到的排名，Alas 打完一場或換對手時重記"
     }
   },
   "Sos": {
@@ -3072,7 +3076,9 @@
       "Waiting": "等待中",
       "NoTask": "無任務",
       "Oil": "石油",
-      "Coin": "金幣"
+      "Coin": "金幣",
+      "Exercise": "本期演習",
+      "ExerciseCount": "{win} 勝 {lose} 負（順手負 {opportunistic_lose}）"
     },
     "AddAlas": {
       "PopupTitle": "添加新的設定",

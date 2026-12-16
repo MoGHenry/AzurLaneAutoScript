@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from module.exercise.rank_choice import rank_choice_order, read_exercise_page
+from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
 
@@ -62,3 +62,14 @@ class TestReadExercisePage:
     def test_page_after_restart(self):
         reading = self.read('page_ranks_after_restart.png')
         assert reading == (359, 615, [526, 657, 671, 801], [6145, 16513, 7719, 5954])
+
+    @staticmethod
+    def read_titles(name):
+        from module.base.utils import load_image
+        return read_opponent_titles(load_image(os.path.join(FIXTURES, name)))
+
+    def test_titles_on_page_with_all_opponents_above(self):
+        assert self.read_titles('page_ranks_all_above.png') == ['大尉', '大尉', '大尉', '中尉']
+
+    def test_titles_on_page_after_restart(self):
+        assert self.read_titles('page_ranks_after_restart.png') == ['中尉', '中尉', '中尉', '中尉']

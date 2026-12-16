@@ -3,16 +3,25 @@ import numpy as np
 from module.base.button import ButtonGrid
 from module.exercise.assets import OCR_SELF_RANK, OCR_SELF_SCORE
 from module.exercise.opponent import POWER
-from module.ocr.ocr import Digit
+from module.ocr.ocr import Digit, Ocr
 
 # The big grey rank number at the bottom right of each opponent card, such as `526`
 RANK = ButtonGrid(origin=(215, 325), delta=(244, 0), button_shape=(103, 57), grid_shape=(4, 1), name='RANK')
+# The white title under the emblem of each opponent card, such as `中尉`
+TITLE = ButtonGrid(origin=(238, 199), delta=(244, 0), button_shape=(38, 15), grid_shape=(4, 1), name='TITLE')
 
 
 class PaddedDigit(Digit):
     def pre_process(self, image):
         image = super().pre_process(image)
         # The azur_lane_jp model misreads digits cut tight at the edges
+        image = np.pad(image, ((2, 2), (2, 2)), mode='constant', constant_values=255)
+        return image.astype(np.uint8)
+
+
+class PaddedOcr(Ocr):
+    def pre_process(self, image):
+        image = super().pre_process(image)
         image = np.pad(image, ((2, 2), (2, 2)), mode='constant', constant_values=255)
         return image.astype(np.uint8)
 
@@ -38,6 +47,21 @@ def read_exercise_page(image):
     ocr = PaddedDigit([POWER[index, 0] for index in range(4)], name='MAIN_POWER', letter=(255, 223, 57), threshold=128)
     powers = ocr.ocr(image)
     return self_score, self_rank, ranks, powers
+
+
+def read_opponent_titles(image):
+    """
+    Args:
+        image: Screenshot in page_exercise.
+
+    Returns:
+        list[str]: Title of each opponent, from left to right, such as ['大尉', '大尉', '大尉', '中尉'].
+            '' if unreadable.
+    """
+    # Titles are kanji. On JP, model `jp` reads 中尉 as 中刷, `cnocr` reads 中尉 and 大尉 right.
+    # Read by OCR not templates, the titles above 大尉 are not seen yet.
+    ocr = PaddedOcr(TITLE.buttons, lang='cnocr', name='OPPONENT_TITLE', letter=(255, 255, 255), threshold=128)
+    return ocr.ocr(image)
 
 
 def is_valid_rank(rank):

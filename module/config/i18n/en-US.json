@@ -2396,6 +2396,10 @@
     "OpponentRefreshRecord": {
       "name": "Last Refresh Record",
       "help": ""
+    },
+    "BaselineRank": {
+      "name": "Opponent baseline rank",
+      "help": "Updated automatically. Rank of each of the 4 opponents when first read, read again after Alas fights or refreshes opponents"
     }
   },
   "Sos": {
@@ -3072,7 +3076,9 @@
       "Waiting": "Waiting",
       "NoTask": "No Task",
       "Oil": "Oil",
-      "Coin": "Coin"
+      "Coin": "Coin",
+      "Exercise": "Exercise",
+      "ExerciseCount": "{win} W {lose} L ({opportunistic_lose} opportunistic L)"
     },
     "AddAlas": {
       "PopupTitle": "Add new config",

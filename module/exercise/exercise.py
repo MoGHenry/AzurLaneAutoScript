@@ -1,11 +1,14 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import module.config.server as server
 from module.base.utils import limit_in
 from module.config.utils import get_server_last_update
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
-from module.exercise.rank_choice import rank_choice_order, read_exercise_page
+from module.exercise.exercise_record import (
+    JST, format_baseline, parse_baseline, record_exercise, update_baseline
+)
+from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
 from module.handler.login import LoginHandler
 from module.logger import logger
 from module.ocr.ocr import Digit, Ocr, OcrYuv
@@ -104,15 +107,66 @@ def refresh_run_trigger(server_update, delay):
     return trigger
 
 
+def read_or_none(value):
+    """
+    Args:
+        value (int): A number from Digit, which gives 0 when it reads nothing.
+
+    Returns:
+        int: None if unread, for an empty cell in exercise record.
+    """
+    if value > 0:
+        return value
+    else:
+        return None
+
+
+def refresh_run_type(now, server_update, delay):
+    """
+    A run started once the latest refresh point and its delay have passed is the refresh run, a rerun after an error too.
+    A run started between a refresh point and its delay, such as one started by hand, is another run.
+
+    Args:
+        now (datetime): Server time now, naive.
+        server_update (str, list[str]): Refresh points, such as "00:00, 12:00, 18:00"
+        delay (int): Minutes after refresh point, limited in 0 to 120
+
+    Returns:
+        str: 'refresh' or 'other'
+    """
+    delay = limit_in(delay, 0, REFRESH_RUN_DELAY_MAX)
+    if isinstance(server_update, str):
+        server_update = server_update.replace(' ', '').split(',')
+
+    latest = None
+    for update in server_update:
+        hour, minute = [int(x) for x in update.split(':')]
+        point = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if point > now:
+            point -= timedelta(days=1)
+        if latest is None or point > latest:
+            latest = point
+
+    if now - latest >= timedelta(minutes=delay):
+        return 'refresh'
+    else:
+        return 'other'
+
+
 class Exercise(ExerciseCombat):
     opponent_change_count = 0
     remain = 0
     preserve = 0
+    # Type of the fights in this run in exercise record, 'refresh' or 'other'
+    run_type = 'other'
+    # Last reading of page_exercise, None if opponents may have changed since
+    page_reading = None
 
     def _new_opponent(self):
         logger.info('New opponent')
         self.appear_then_click(NEW_OPPONENT)
         self.opponent_change_count += 1
+        self._reset_baseline()
 
         logger.attr("Change_opponent_count", self.opponent_change_count)
         self.config.set_record(Exercise_OpponentRefreshValue=self.opponent_change_count)
@@ -196,30 +250,138 @@ class Exercise(ExerciseCombat):
         else:
             return self._exercise_once()
 
-    def _get_rank_choice_order(self):
+    def _reset_baseline(self):
         """
-        Read ranks and main power on page_exercise, and order the opponents by rank choice.
-        Reread 3 times if a rank is unreadable.
+        Opponents change after Alas fights or refreshes them,
+        the next reading of page_exercise records baseline rank again.
+        """
+        self.page_reading = None
+        self.config.Exercise_BaselineRank = format_baseline([None, None, None, None])
+
+    def _read_exercise_page(self):
+        """
+        Read own score and rank, and rank, main power and title of each opponent on page_exercise.
+        Reread 3 times if one is unreadable, and keep what is read then.
+        Empty slots of baseline rank take the ranks read.
 
         Returns:
-            list[int]: Opponent index, such as [1, 2, 0, 3]. None if ranks are unreadable.
+            dict: Keys are self_score, self_rank, ranks, powers, titles and baseline. 0 or '' if unreadable.
+
+        Pages:
+            in: page_exercise
         """
         for n in range(4):
             # Take a new screenshot, opponents may have just changed after a combat or a refresh
             self.device.screenshot()
             self_score, self_rank, ranks, powers = read_exercise_page(self.device.image)
+            titles = read_opponent_titles(self.device.image)
             logger.attr('Self_score', self_score)
             logger.attr('Self_rank', self_rank)
             for index in range(4):
-                logger.attr(f'OPPONENT_{index}', f'rank {ranks[index]}, main power {powers[index]}')
-            order = rank_choice_order(self_rank=self_rank, ranks=ranks, powers=powers)
-            if order is not None:
-                logger.attr('Rank_choice_order', order)
-                return order
-            logger.warning(f'Unreadable rank, read {n + 1}')
+                logger.attr(f'OPPONENT_{index}',
+                            f'rank {ranks[index]}, main power {powers[index]}, title {titles[index]}')
+            if self_score > 0 and self_rank > 0 and min(ranks) > 0 and all(titles):
+                break
+            logger.warning(f'Unreadable exercise page, read {n + 1}')
+        else:
+            logger.warning('Exercise page still unreadable after 3 rereads')
 
-        logger.warning('Rank still unreadable after 3 rereads')
-        return None
+        baseline = parse_baseline(self.config.Exercise_BaselineRank)
+        baseline = update_baseline(baseline, ranks=ranks)
+        logger.attr('Baseline_rank', baseline)
+        self.config.Exercise_BaselineRank = format_baseline(baseline)
+
+        self.page_reading = {
+            'self_score': self_score, 'self_rank': self_rank, 'ranks': ranks, 'powers': powers, 'titles': titles,
+            'baseline': baseline,
+        }
+        return self.page_reading
+
+    def _get_rank_choice_order(self):
+        """
+        Order the opponents on page_exercise by rank choice, from ranks and main power.
+
+        Returns:
+            list[int]: Opponent index, such as [1, 2, 0, 3]. None if ranks are unreadable.
+        """
+        reading = self.page_reading
+        if reading is None:
+            reading = self._read_exercise_page()
+        order = rank_choice_order(self_rank=reading['self_rank'], ranks=reading['ranks'], powers=reading['powers'])
+        if order is None:
+            logger.warning('Rank unreadable')
+            return None
+        logger.attr('Rank_choice_order', order)
+        return order
+
+    def _combat(self, opponent):
+        """
+        Fight one opponent, and record each fight in exercise record.
+        Exercise record reads page_exercise, which is tested on JP only, other servers record nothing.
+
+        Args:
+            opponent(int): From left to right. 0 to 3.
+
+        Returns:
+            bool: True if wins. False if challenge times exhausted.
+        """
+        # super()._combat() fights up to Exercise_OpponentTrial times, _combat_execute() collects each result
+        self.combat_results = []
+        if server.server != 'jp':
+            return super()._combat(opponent)
+
+        before = self.page_reading
+        if before is None:
+            before = self._read_exercise_page()
+
+        success = super()._combat(opponent)
+        results = self.combat_results
+
+        finished = False
+        for result in results:
+            if result in ['win', 'lose']:
+                finished = True
+        if finished:
+            self._reset_baseline()
+        # Opponents swap as soon as a won fight is back on page_exercise, this reads the new set
+        after = self._read_exercise_page()
+
+        for result in results:
+            self._record_combat(opponent, result=result, before=before, after=after)
+        return success
+
+    def _combat_execute(self):
+        success = super()._combat_execute()
+        self.combat_results.append(self.combat_result)
+        return success
+
+    def _record_combat(self, opponent, result, before, after):
+        """
+        Args:
+            opponent (int): From left to right. 0 to 3.
+            result (str): 'win', 'lose', 'quit', or None if unknown
+            before (dict): Reading of page_exercise before the fight
+            after (dict): Reading of page_exercise after the fight
+        """
+        if result == 'quit':
+            # Low HP retreat counts as lose
+            result = 'lose'
+
+        row = {
+            'type': self.run_type,
+            'opponent': opponent + 1,
+            'opponent_rank': read_or_none(before['ranks'][opponent]),
+            'opponent_baseline_rank': before['baseline'][opponent],
+            'opponent_title': before['titles'][opponent],
+            'opponent_main_power': read_or_none(before['powers'][opponent]),
+            'self_rank_before': read_or_none(before['self_rank']),
+            'self_score_before': read_or_none(before['self_score']),
+            'result': result,
+            'self_rank_after': read_or_none(after['self_rank']),
+            'self_score_after': read_or_none(after['self_score']),
+        }
+        logger.attr('Exercise_record', row)
+        record_exercise(self.config.config_name, row)
 
     def _exercise_rank_choice(self):
         """
@@ -306,7 +468,13 @@ class Exercise(ExerciseCombat):
         LoginHandler(self.config, self.device).handle_app_login()
 
     def run(self):
-        # Every run is a refresh run for now, retries included, so every run restarts to read fresh ranks
+        # Refresh points are server time. Exercise record is JP only, so JST is the server time here.
+        now = datetime.now(JST).replace(tzinfo=None)
+        self.run_type = refresh_run_type(now, self.config.Scheduler_ServerUpdate, delay=self.config.Exercise_RefreshDelay)
+        logger.attr('Exercise_run_type', self.run_type)
+        self.page_reading = None
+
+        # Every run restarts to read fresh ranks, retries included
         self._game_restart()
         self.ui_ensure(page_exercise)
 
