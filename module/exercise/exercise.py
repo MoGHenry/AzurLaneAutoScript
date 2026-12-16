@@ -1,10 +1,12 @@
 from datetime import timedelta
 
 import module.config.server as server
+from module.base.utils import limit_in
 from module.config.utils import get_server_last_update
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
 from module.exercise.rank_choice import rank_choice_order, read_exercise_page
+from module.handler.login import LoginHandler
 from module.logger import logger
 from module.ocr.ocr import Digit, Ocr, OcrYuv
 from module.ui.page import page_exercise
@@ -74,6 +76,32 @@ ADMIRAL_TRIAL_HOUR_INTERVAL = {
     "sat0": [48, 36],
     "fri18": [56, 48]
 }
+
+REFRESH_RUN_DELAY_MAX = 120
+
+
+def refresh_run_trigger(server_update, delay):
+    """
+    Refresh run starts `delay` minutes after each refresh point,
+    so opponents who fight as soon as the refresh comes have done so first.
+
+    Args:
+        server_update (str, list[str]): Refresh points, such as "00:00, 12:00, 18:00"
+        delay (int): Minutes after refresh point, limited in 0 to 120
+
+    Returns:
+        list[str]: Such as ["01:00", "13:00", "19:00"]
+    """
+    delay = limit_in(delay, 0, REFRESH_RUN_DELAY_MAX)
+    if isinstance(server_update, str):
+        server_update = server_update.replace(' ', '').split(',')
+
+    trigger = []
+    for update in server_update:
+        hour, minute = [int(x) for x in update.split(':')]
+        total = (hour * 60 + minute + delay) % 1440
+        trigger.append(f'{total // 60:02d}:{total % 60:02d}')
+    return trigger
 
 
 class Exercise(ExerciseCombat):
@@ -260,7 +288,25 @@ class Exercise(ExerciseCombat):
 
         return preserve, admiral_interval
 
+    def _game_restart(self):
+        """
+        Restart the game, as opponent ranks on page_exercise update only after a restart.
+
+        Restart manually rather than LoginHandler.app_restart(),
+        which delays the current task, Exercise, to the next server update.
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        logger.hr('Exercise restart', level=1)
+        self.device.app_stop()
+        self.device.app_start()
+        LoginHandler(self.config, self.device).handle_app_login()
+
     def run(self):
+        # Refresh run, restart to read fresh ranks
+        self._game_restart()
         self.ui_ensure(page_exercise)
 
         self.opponent_change_count = self._get_opponent_change_count()
@@ -304,6 +350,9 @@ class Exercise(ExerciseCombat):
         with self.config.multi_set():
             self.config.set_record(Exercise_OpponentRefreshValue=self.opponent_change_count)
             if self.remain <= self.preserve or self.opponent_change_count >= 5:
-                self.config.task_delay(server_update=True)
+                delay = self.config.Exercise_RefreshDelay
+                logger.attr('Exercise_RefreshDelay', delay)
+                trigger = refresh_run_trigger(self.config.Scheduler_ServerUpdate, delay=delay)
+                self.config.task_delay(server_update=trigger)
             else:
                 self.config.task_delay(success=False)

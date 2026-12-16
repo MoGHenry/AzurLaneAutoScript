@@ -7717,6 +7717,10 @@
           "sun18"
         ]
       },
+      "RefreshDelay": {
+        "type": "input",
+        "value": 60
+      },
       "LowHpThreshold": {
         "type": "input",
         "value": 0.4

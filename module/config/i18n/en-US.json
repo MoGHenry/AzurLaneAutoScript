@@ -2377,6 +2377,10 @@
       "sun12": "Keep 5 until Sunday 12pm",
       "sun18": "Keep 5 until Sunday 18pm"
     },
+    "RefreshDelay": {
+      "name": "Delay After Refresh (minutes)",
+      "help": "0 ~ 120. Restart the game and fight this many minutes after each exercise refresh, so opponents who fight at the refresh have done so first. 0 to fight at the refresh"
+    },
     "LowHpThreshold": {
       "name": "Low HP Threshold",
       "help": "0.0 ~ 1.0\nChecks the top HP bar"

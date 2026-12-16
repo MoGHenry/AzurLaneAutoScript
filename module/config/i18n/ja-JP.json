@@ -2377,6 +2377,10 @@
       "sun12": "sun12",
       "sun18": "sun18"
     },
+    "RefreshDelay": {
+      "name": "更新後の開始遅延（分）",
+      "help": "0 ~ 120。演習の更新からこの分数が過ぎてからゲームを再起動して戦う。更新直後に戦う相手を先に戦わせるため。0 なら更新直後に戦う"
+    },
     "LowHpThreshold": {
       "name": "Exercise.LowHpThreshold.name",
       "help": "Exercise.LowHpThreshold.help"
