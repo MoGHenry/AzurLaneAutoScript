@@ -8,7 +8,8 @@ from module.ocr.ocr import Digit
 from module.ui.page import page_exercise
 from module.ui.ui import UI
 
-# The ranking page lists own title's top 100
+# The ranking page lists the top 100 on the same ranks as page_exercise:
+# own rank 155 and an opponent's rank 6 read the same on both (JP, 2026-12-18)
 RANKING_TOP = 100
 # Ranks 1 to 3 are medals, not digits, and are the first 3 rows of the list at its top
 RANKING_MEDALS = 3
@@ -19,6 +20,7 @@ RANKING_SCORE_AREA = (92, 2, 162, 36)
 # Rows are 142px high and at least 2 of them fully visible, so the list may move up to 283px a drag.
 # A drag of 250px moves it 183 to 260px, measured on JP.
 RANKING_DRAG = (0, -250)
+# About 1 row back, so the row skipped comes into view while the last row read stays
 RANKING_DRAG_BACK = (0, 150)
 RANKING_DRAG_MAX = 100
 
@@ -32,7 +34,7 @@ class RankingRankOcr(Digit):
     def pre_process(self, image):
         image = super().pre_process(image)
         # Digits cut tight at the edges are misread, and these are big.
-        # With no margin, cnocr read 12 as 1 and 22 as nothing.
+        # With no margin, cnocr read 12 and 21 as 1, and 22 as 0.
         image = np.pad(image, ((8, 8), (8, 8)), mode='constant', constant_values=255)
         return image.astype(np.uint8)
 
@@ -174,19 +176,19 @@ class ExerciseRanking(UI):
         ranking_merge(top_scores, rows)
         last = rows
         for _ in range(RANKING_DRAG_MAX):
-            read = max(top_scores, default=0)
-            if read >= RANKING_TOP:
+            read_to = max(top_scores, default=0)
+            if read_to >= RANKING_TOP:
                 break
             rows = self._ranking_drag(RANKING_DRAG)
             if rows == last:
                 logger.info('Ranking list reached its end')
                 break
-            if rows and rows[0][0] > read + 1:
+            if rows and rows[0][0] > read_to + 1:
                 # A drag moved 183 to 260px mostly, but the first one 460px, past rows not read yet
-                logger.info(f'Ranking rows skipped after rank {read}, drag back')
+                logger.info(f'Ranking rows skipped after rank {read_to}, drag back')
                 rows = self._ranking_drag(RANKING_DRAG_BACK)
             ranking_merge(top_scores, rows)
-            if max(top_scores, default=0) > read:
+            if max(top_scores, default=0) > read_to:
                 # Each drag is a click to Alas, and the list takes about 60 drags
                 self.device.click_record_clear()
             last = rows

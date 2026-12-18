@@ -6,14 +6,13 @@ from module.exercise.ranking import ranking_merge, ranking_rows, ranking_score
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
 
-# A top 100 like the one read on JP on 2026-12-19, where rank 1 scored 1240 and rank 100 1212
-TOP_SCORES = {rank: 1234 for rank in range(1, 101)}
-TOP_SCORES.update({1: 1240, 6: 1234, 73: 1219, 100: 1212})
+# Some of the top 100 read on JP on 2026-12-18
+TOP_SCORES = {1: 1240, 2: 1239, 6: 1234, 73: 1217, 99: 1212, 100: 1212}
 
 
 class TestRankingScore:
     def test_an_opponent_in_the_top_100_gets_the_score_of_its_rank(self):
-        assert ranking_score(TOP_SCORES, 73) == 1219
+        assert ranking_score(TOP_SCORES, 73) == 1217
 
     def test_rank_100_is_in_the_top_100(self):
         assert ranking_score(TOP_SCORES, 100) == 1212
@@ -51,7 +50,7 @@ class TestRankingMerge:
 
 
 class TestRankingRows:
-    """Readings from JP screenshots of the ranking page, 2026-12-19."""
+    """Readings from JP screenshots of the ranking page, 2026-12-18 US Eastern."""
 
     @pytest.fixture(autouse=True)
     def jp(self, monkeypatch):

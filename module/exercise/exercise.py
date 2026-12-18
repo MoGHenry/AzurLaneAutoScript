@@ -903,6 +903,9 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         # Stay in Exercise until the sprint ends
         self.config.task_switched = false_func
         try:
+            # Read the ranking while waiting, not after the refresh point, when the fights should start at once
+            if server.server == 'jp' and self.top_scores is None:
+                self.top_scores = self.ranking_read_top()
             self._sprint_wait_refresh_point(point)
             self._sprint_wait_refresh()
             # Opponent refresh count resets at 00:00, which sat0 and sun0 have just passed
