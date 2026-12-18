@@ -379,10 +379,25 @@ class GeneratedConfig:
     Exercise_OpponentChooseMode = 'max_exp'  # max_exp, easiest, leftmost, easiest_else_exp
     Exercise_OpponentTrial = 1
     Exercise_ExerciseStrategy = 'aggressive'  # aggressive, fri18, sat0, sat12, sat18, sun0, sun12, sun18
+    Exercise_RefreshDelay = 60
     Exercise_LowHpThreshold = 0.4
     Exercise_LowHpConfirmWait = 0.1
     Exercise_OpponentRefreshValue = 0
     Exercise_OpponentRefreshRecord = datetime.datetime(2020, 1, 1, 0, 0)
+    Exercise_BaselineRank = None
+    Exercise_RunRecord = datetime.datetime(2020, 1, 1, 0, 0)
+    Exercise_OpportunisticRecord = datetime.datetime(2020, 1, 1, 0, 0)
+
+    # Group `ExerciseSprint`
+    ExerciseSprint_Fri18 = False
+    ExerciseSprint_Sat0 = False
+    ExerciseSprint_Sat12 = False
+    ExerciseSprint_Sat18 = False
+    ExerciseSprint_Sun0 = False
+    ExerciseSprint_Sun12 = False
+    ExerciseSprint_Sun18 = False
+    ExerciseSprint_Patrol = False
+    ExerciseSprint_OnePushConfig = 'provider: null'
 
     # Group `Sos`
     Sos_Chapter = 3  # 3, 4, 5, 6, 7, 8, 9, 10
