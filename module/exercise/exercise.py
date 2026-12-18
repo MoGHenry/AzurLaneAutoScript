@@ -7,11 +7,11 @@ from module.config.utils import get_server_last_update, server_time_offset
 from module.exercise.assets import *
 from module.exercise.combat import ExerciseCombat
 from module.exercise.exercise_record import (
-    JST, exercise_period, format_baseline, parse_baseline, read_exercise_summary, record_exercise, record_patrol,
+    GENERAL_SCORE, JST, exercise_period, format_baseline, parse_baseline, read_exercise_summary, record_exercise, record_patrol,
     sprint_push_text, update_baseline
 )
-from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
-from module.exercise.ranking import ExerciseRanking, RANKING_TOP, ranking_score
+from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles, score_choice_order
+from module.exercise.ranking import ExerciseRanking, RANKING_TOP, opponent_score, ranking_score
 from module.handler.login import LoginHandler
 from module.logger import logger
 from module.notify import handle_notify
@@ -97,9 +97,23 @@ SPRINT_REFRESH_TIMEOUT = 120
 # An opponent risen this much from its baseline rank is worth an opportunistic attack.
 # Hard-coded for now, to be tuned from patrol record.
 OPPORTUNISTIC_RISE = 0.25
+# From captain up, a patrol attacks by score difference instead, if it gets a win +1 bonus.
+# (lowest own score of the title, lowest score difference for +1), from BWiki 演习, see TITLE_BASE.
+# A general and a colonel of 1050 and above out of the top 1000 share 35, so own rank is not needed.
+# Seen in game: a difference of 40 got +1 (2026-12-19); the other thresholds are not.
+BONUS_THRESHOLD = [
+    (GENERAL_SCORE, 35),  # General, and colonel of 1050 and above out of the top 1000
+    (850, 14),  # Colonel
+    (400, 24),  # Captain to Commander
+]
 # Patrol times, server time, the 3-hour slots between refresh points.
 # The refresh run restarts anyway, so 00:00, 12:00 and 18:00 take no patrol.
 PATROL_TIMES = [(3, 0), (6, 0), (9, 0), (15, 0), (21, 0)]
+# Exercise remain stops at 10, and each refresh point adds 5
+EXERCISE_MAX = 10
+EXERCISE_REFRESH_ADD = 5
+# Refresh opponents up to this many times to find one scored above self, counted again after each fight
+OPPONENT_SEARCH_REFRESH = 3
 # Patrol fights only with this many exercise left, so at least 4 are kept for the sprint after it
 PATROL_REMAIN_MIN = 5
 
@@ -160,6 +174,42 @@ def sprint_window(period_end, sprint):
         if other < hours:
             end = min(end, period_end - timedelta(hours=other))
     return point - SPRINT_AHEAD, point, end
+
+
+def sprint_today(now, period_end, sprints):
+    """
+    Opponent refresh count resets at 00:00 server time, a patrol on the day of a checked sprint leaves it to the sprint.
+
+    Args:
+        now (datetime): Server time
+        period_end (datetime): End of exercise period, server time
+        sprints (list[str]): Checked sprints, such as ['sat18', 'sun18']
+
+    Returns:
+        bool: True if the refresh point of a checked sprint is on the server day of now
+    """
+    for sprint in sprints:
+        _, point, _ = sprint_window(period_end, sprint)
+        if point.date() == now.date():
+            return True
+    return False
+
+
+def fight_after_search(in_sprint, remain):
+    """
+    After OPPONENT_SEARCH_REFRESH refreshes found no opponent scored above self.
+
+    Args:
+        in_sprint (bool):
+        remain (int): Exercise remain
+
+    Returns:
+        bool: True to fight opponents scored below self anyway.
+            A sprint fights them, a refresh run only what would overflow at the next refresh point.
+    """
+    if in_sprint:
+        return True
+    return remain > EXERCISE_MAX - EXERCISE_REFRESH_ADD
 
 
 def cross_month_in_sprint(cross_month_next_run, period_end, sprint):
@@ -396,6 +446,65 @@ def opportunistic_choice(self_rank, ranks, baseline):
     return choice
 
 
+def bonus_threshold(self_score):
+    """
+    Lowest score difference (opponent's score - own score) that gets a win +1 bonus, by own title, from BWiki 演习.
+    A general and a colonel of 1050 and above out of the top 1000 share the general table, so rank is not needed.
+
+    Args:
+        self_score (int): Own score, 0 if unread
+
+    Returns:
+        int: None below captain, or if own score is unread
+    """
+    if self_score <= 0:
+        return None
+    for lowest, threshold in BONUS_THRESHOLD:
+        if self_score >= lowest:
+            return threshold
+    return None
+
+
+def patrol_choice(self_score, self_rank, ranks, baseline, scores):
+    """
+    From captain up, attack the opponent of the largest score difference, if it gets a +1 bonus.
+    Below captain, or if own score or all opponent scores are unknown, attack by opportunistic_choice().
+
+    Args:
+        self_score (int): Own score, 0 if unread
+        self_rank (int): Own rank, 0 if unread
+        ranks (list[int]): Rank of each opponent now, 0 if unreadable
+        baseline (list[int, None]): Baseline rank of each opponent, None if not read yet
+        scores (list[int, None]): Score of each opponent, see opponent_score(). None if unknown.
+
+    Returns:
+        int: Index of the opponent to attack, leftmost on a tie. None if no one.
+    """
+    threshold = bonus_threshold(self_score)
+    if threshold is None:
+        return opportunistic_choice(self_rank=self_rank, ranks=ranks, baseline=baseline)
+    known = False
+    for score in scores:
+        if score is not None:
+            known = True
+    if not known:
+        # Such as the ranking page unread
+        return opportunistic_choice(self_rank=self_rank, ranks=ranks, baseline=baseline)
+
+    choice = None
+    best = None
+    for index, score in enumerate(scores):
+        if score is None:
+            continue
+        difference = score - self_score
+        if difference < threshold:
+            continue
+        if best is None or difference > best:
+            choice = index
+            best = difference
+    return choice
+
+
 class Exercise(ExerciseCombat, ExerciseRanking):
     opponent_change_count = 0
     remain = 0
@@ -406,6 +515,8 @@ class Exercise(ExerciseCombat, ExerciseRanking):
     page_reading = None
     # Score by rank of the top 100 on the ranking page, read before the first fight of a run. None if not yet.
     top_scores = None
+    # True if a run stops fighting, as it found no opponent scored above self and keeps exercise for later
+    opponent_search_stop = False
 
     def _new_opponent(self):
         logger.info('New opponent')
@@ -651,6 +762,80 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         logger.attr('Exercise_record', row)
         record_exercise(self.config.config_name, row)
 
+    def _opponent_scores(self, reading):
+        """
+        Args:
+            reading (dict): Reading of page_exercise
+
+        Returns:
+            list[int, None]: Score of each opponent from self.top_scores, see opponent_score()
+        """
+        scores = []
+        for index, rank in enumerate(reading['ranks']):
+            score = opponent_score(self.top_scores, rank, self_rank=reading['self_rank'],
+                                   self_score=reading['self_score'])
+            if score is None:
+                logger.attr(f'OPPONENT_{index}', f'rank {rank}, score unknown')
+            else:
+                if rank <= RANKING_TOP:
+                    source = 'ranking'
+                else:
+                    source = 'estimated'
+                logger.attr(f'OPPONENT_{index}',
+                            f'rank {rank}, score {score} ({source}), difference {score - reading["self_score"]}')
+            scores.append(score)
+        return scores
+
+    def _exercise_score_choice(self):
+        """
+        Attack opponents scored above self, lowest main power first, as a win over them takes a bonus.
+        Refresh up to OPPONENT_SEARCH_REFRESH times to find them.
+        If none is found, a sprint attacks by rank choice anyway, a refresh run only what would overflow.
+        If scores are unknown, attack by rank choice.
+
+        Returns:
+            bool: True if a fight finished, won or lost.
+                False if failed to defeat any opponent and refresh exhausted, or if this run stops searching.
+        """
+        if self.top_scores is None:
+            self.top_scores = self.ranking_read_top()
+        searched = 0
+        while 1:
+            reading = self.page_reading
+            if reading is None:
+                reading = self._read_exercise_page()
+            scores = self._opponent_scores(reading)
+            order = score_choice_order(self_score=reading['self_score'], scores=scores, powers=reading['powers'])
+            # Opponents out of the top 100 are estimated from rank 100
+            if order is None or RANKING_TOP not in self.top_scores:
+                logger.info('Opponent scores unknown, attack by rank choice')
+                return self._exercise_rank_choice()
+            logger.attr('Score_choice_order', order)
+
+            for opponent in order:
+                logger.hr(f'Opponent {opponent}', level=2)
+                success = self._combat(opponent)
+                if success:
+                    return success
+                for result in self.combat_results:
+                    if result != 'quit':
+                        # A lost fight swaps the 4 too, so read exercise remain again and search anew
+                        return True
+
+            if searched < OPPONENT_SEARCH_REFRESH and self.opponent_change_count < 5:
+                logger.info('No opponent scored above self to defeat, refresh')
+                self._new_opponent()
+                searched += 1
+                continue
+
+            logger.info(f'No opponent scored above self to defeat after {searched} refreshes')
+            if fight_after_search(in_sprint=self.run_type == 'sprint', remain=self.remain):
+                logger.info(f'Attack by rank choice anyway, exercise remain {self.remain}, run {self.run_type}')
+                return self._exercise_rank_choice()
+            logger.info(f'Keep exercise remain {self.remain} for later')
+            self.opponent_search_stop = True
+            return False
+
     def _exercise_rank_choice(self):
         """
         Attack opponents by rank choice. After a low HP retreat, attack the next one.
@@ -761,13 +946,14 @@ class Exercise(ExerciseCombat, ExerciseRanking):
                 break
 
             logger.hr(f'Exercise remain {self.remain}', level=1)
-            # Rank choice is tested on JP only, other servers keep OpponentChooseMode
+            # Score choice and rank choice are tested on JP only, other servers keep OpponentChooseMode
             if server.server == 'jp':
-                success = self._exercise_rank_choice()
+                success = self._exercise_score_choice()
             else:
                 success = self._exercise_choose_mode()
             if not success:
-                logger.info('New opponent exhausted')
+                if not self.opponent_search_stop:
+                    logger.info('New opponent exhausted')
                 break
 
         return refreshed
@@ -987,9 +1173,14 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         attacked = self.config.Exercise_OpportunisticRecord - server_time_offset()
         return attacked >= latest
 
-    def _patrol_attack(self):
+    def _patrol_attack(self, sprints):
         """
-        Restart to read fresh ranks, record the patrol, and attack an opponent risen clearly.
+        Restart to read fresh ranks, record the patrol, and attack by patrol_choice().
+        From captain up, refresh up to OPPONENT_SEARCH_REFRESH times to find an opponent worth a bonus,
+        but not on the day of a checked sprint, which shares the refresh count.
+
+        Args:
+            sprints (list[str]): Checked sprints
 
         Returns:
             bool: True if attacked
@@ -1001,18 +1192,44 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         self._game_restart()
         self.ui_ensure(page_exercise)
         reading = self._read_exercise_page()
-        choice = opportunistic_choice(
-            self_rank=reading['self_rank'], ranks=reading['ranks'], baseline=reading['baseline'])
-        if choice is None:
-            logger.info('No opponent has risen clearly')
-        else:
-            logger.info(f'Opponent {choice} has risen clearly, attack it')
-        record_patrol(
-            self.config.config_name, self_rank=reading['self_rank'], self_score=reading['self_score'],
-            ranks=reading['ranks'], baseline=reading['baseline'], opportunistic=choice)
-        if choice is None:
-            return False
 
+        by_score = bonus_threshold(reading['self_score']) is not None
+        refresh = 0
+        if by_score:
+            # Below captain the scores are not used, and reading them takes about 2.5 minutes
+            self.top_scores = self.ranking_read_top()
+            self.opponent_change_count = self._get_opponent_change_count()
+            logger.attr('Change_opponent_count', self.opponent_change_count)
+            # Server time of JP is JST, as _period_from_date() takes
+            period_end, _ = self._period_from_date()
+            if sprint_today(datetime.now(JST), period_end, sprints):
+                logger.info('A checked sprint is today, patrol does not refresh opponents')
+            else:
+                refresh = OPPONENT_SEARCH_REFRESH
+
+        while 1:
+            if by_score:
+                scores = self._opponent_scores(reading)
+            else:
+                scores = [None, None, None, None]
+            choice = patrol_choice(self_score=reading['self_score'], self_rank=reading['self_rank'],
+                                   ranks=reading['ranks'], baseline=reading['baseline'], scores=scores)
+            record_patrol(
+                self.config.config_name, self_rank=reading['self_rank'], self_score=reading['self_score'],
+                ranks=reading['ranks'], baseline=reading['baseline'], opportunistic=choice)
+            if choice is not None:
+                break
+            if not by_score:
+                logger.info('No opponent to attack by rank rise')
+                return False
+            logger.info('No opponent worth a bonus')
+            if refresh <= 0 or self.opponent_change_count >= 5 or RANKING_TOP not in self.top_scores:
+                return False
+            self._new_opponent()
+            refresh -= 1
+            reading = self._read_exercise_page()
+
+        logger.info(f'Attack opponent {choice}')
         # Recorded before the fight, so a rerun after an error does not attack again, as a loss counts too
         self.config.Exercise_OpportunisticRecord = datetime.now().replace(microsecond=0)
         self.run_type = 'opportunistic'
@@ -1022,7 +1239,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
 
     def _patrol(self, sprints):
         """
-        Patrol: attack once between two refresh points if an opponent has risen clearly,
+        Patrol: attack once between two refresh points if patrol_choice() finds an opponent,
         and keep at least 4 exercise for the sprint.
 
         Args:
@@ -1039,7 +1256,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
             if self.remain < PATROL_REMAIN_MIN:
                 logger.info(f'Exercise remain {self.remain} is less than {PATROL_REMAIN_MIN}, skip patrol')
             else:
-                attacked = self._patrol_attack()
+                attacked = self._patrol_attack(sprints)
 
         # One opportunistic attack at most, so after it the next run is the refresh run or a sprint
         now = datetime.now() - server_time_offset()
@@ -1055,6 +1272,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
     def run(self):
         self.page_reading = None
         self.top_scores = None
+        self.opponent_search_stop = False
         sprints = self._get_sprints()
         logger.attr('Exercise_sprints', sprints)
         if self._sprint_yield_to_cross_month(sprints):
@@ -1109,7 +1327,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         # Scheduler
         with self.config.multi_set():
             self.config.set_record(Exercise_OpponentRefreshValue=self.opponent_change_count)
-            if self.remain <= self.preserve or self.opponent_change_count >= 5:
+            if self.remain <= self.preserve or self.opponent_change_count >= 5 or self.opponent_search_stop:
                 if self._patrol_on():
                     # The next patrol tells itself from the refresh run by this.
                     # A run delayed to retry below has not finished, so it does not count.

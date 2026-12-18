@@ -111,3 +111,28 @@ def rank_choice_order(self_rank, ranks, powers):
         top = sorted([(powers[index], index) for index in rest[:2]])
         order = [index for _, index in top] + rest[2:]
     return order
+
+
+def score_choice_order(self_score, scores, powers):
+    """
+    Order the opponents scored above self by main power, lowest first, as a win over them takes a bonus.
+
+    Args:
+        self_score (int): Own score, 0 if unread
+        scores (list[int, None]): Score of each opponent, see opponent_score(). None if unknown.
+        powers (list[int]): Main fleet power of each opponent, from left to right.
+
+    Returns:
+        list[int]: Opponent index, such as [2, 0]. Empty if no one is scored above self.
+            None if own score is unread.
+    """
+    if self_score <= 0:
+        return None
+
+    above = []
+    for index, score in enumerate(scores):
+        if score is None:
+            continue
+        if score > self_score:
+            above.append((powers[index], index))
+    return [index for _, index in sorted(above)]

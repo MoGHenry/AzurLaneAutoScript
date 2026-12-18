@@ -130,6 +130,31 @@ def ranking_score(top_scores, rank):
     return top_scores.get(rank)
 
 
+def opponent_score(top_scores, rank, self_rank, self_score):
+    """
+    Score of an opponent, from the ranking page in the top 100,
+    else estimated linearly by rank between own rank and score and rank 100 and its score.
+
+    Args:
+        top_scores (dict[int, int]): Score by rank, read on the ranking page. Empty if unread.
+        rank (int): Rank of the opponent on page_exercise, 0 if unread
+        self_rank (int): Own rank, 0 if unread
+        self_score (int): Own score, 0 if unread
+
+    Returns:
+        int: None if unread, or out of the top 100 while self is in it, as there is nothing to estimate between
+    """
+    score = ranking_score(top_scores, rank)
+    if score is not None:
+        return score
+    if rank <= RANKING_TOP:
+        return None
+    top = top_scores.get(RANKING_TOP)
+    if top is None or self_rank <= RANKING_TOP or self_score <= 0:
+        return None
+    return round(top + (self_score - top) * (rank - RANKING_TOP) / (self_rank - RANKING_TOP))
+
+
 class ExerciseRanking(UI):
     def _ranking_wait_rows(self, top=False):
         """

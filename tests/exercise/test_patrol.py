@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from module.exercise.exercise import exercise_next_run, opportunistic_choice, patrol_due
+from module.exercise.exercise import exercise_next_run, opportunistic_choice, patrol_choice, patrol_due
 from module.exercise.exercise_record import JST, record_patrol
 
 SERVER_UPDATE = '00:00, 12:00, 18:00'
@@ -42,6 +42,67 @@ class TestOpportunisticChoice:
 
     def test_an_opponent_without_baseline_rank_is_not_attacked(self):
         assert opportunistic_choice(self_rank=700, ranks=[400, 900, 950, 990], baseline=[None, 900, 950, 990]) is None
+
+
+# Ranks and baseline that the rank rise rule leaves alone, so a choice comes from score difference only
+RANKS = [900, 900, 900, 900]
+BASELINE = [900, 900, 900, 900]
+
+
+def score_choice(self_score, scores, self_rank=1000):
+    return patrol_choice(self_score=self_score, self_rank=self_rank, ranks=RANKS, baseline=BASELINE, scores=scores)
+
+
+class TestPatrolChoice:
+    def test_a_general_attacks_a_difference_of_35(self):
+        assert score_choice(1150, [1185, None, None, None]) == 0
+
+    def test_a_general_leaves_a_difference_of_34(self):
+        assert score_choice(1150, [1184, None, None, None]) is None
+
+    def test_a_score_of_1050_and_above_takes_35_in_the_top_1000_or_out_of_it(self):
+        # A general, and a colonel of 1050 and above out of the top 1000, share the general table
+        for self_rank in [500, 1500]:
+            assert score_choice(1060, [1094, None, None, None], self_rank=self_rank) is None
+            assert score_choice(1060, [1095, None, None, None], self_rank=self_rank) == 0
+
+    def test_a_colonel_attacks_a_difference_of_14(self):
+        assert score_choice(900, [914, None, None, None]) == 0
+
+    def test_a_colonel_leaves_a_difference_of_13(self):
+        assert score_choice(900, [913, None, None, None]) is None
+
+    def test_a_captain_attacks_a_difference_of_24(self):
+        assert score_choice(400, [424, None, None, None]) == 0
+
+    def test_a_captain_leaves_a_difference_of_23(self):
+        assert score_choice(400, [423, None, None, None]) is None
+
+    def test_a_commander_takes_the_captain_threshold(self):
+        assert score_choice(849, [872, None, None, None]) is None
+        assert score_choice(849, [873, None, None, None]) == 0
+
+    def test_of_several_over_the_threshold_the_largest_difference_is_attacked(self):
+        assert score_choice(1150, [1190, 1220, 1200, 1100]) == 1
+
+    def test_a_tie_attacks_the_leftmost(self):
+        assert score_choice(1150, [1100, 1200, 1200, 1100]) == 1
+
+    def test_own_score_unread_attacks_by_rank_rise(self):
+        assert patrol_choice(self_score=0, self_rank=700, ranks=[600, 900, 950, 990],
+                             baseline=[800, 900, 950, 990], scores=[1200, 1200, 1200, 1200]) == 0
+
+    def test_scores_unknown_attack_by_rank_rise(self):
+        # Such as the ranking page unread
+        assert patrol_choice(self_score=1150, self_rank=700, ranks=[600, 900, 950, 990],
+                             baseline=[800, 900, 950, 990], scores=[None, None, None, None]) == 0
+
+    def test_below_captain_an_opponent_risen_clearly_is_attacked_whatever_its_score(self):
+        assert patrol_choice(self_score=399, self_rank=700, ranks=[600, 900, 950, 990],
+                             baseline=[800, 900, 950, 990], scores=[None, None, None, None]) == 0
+
+    def test_below_captain_score_difference_is_not_used(self):
+        assert score_choice(399, [1000, None, None, None]) is None
 
 
 class TestPatrolDue:

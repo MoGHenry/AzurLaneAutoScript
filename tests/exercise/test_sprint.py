@@ -3,7 +3,8 @@ from datetime import datetime, timedelta
 import pytest
 
 from module.exercise.exercise import (
-    cross_month_in_sprint, exercise_next_run, restart_after_sprint, sprint_active, sprint_preserve
+    cross_month_in_sprint, exercise_next_run, fight_after_search, restart_after_sprint, sprint_active,
+    sprint_preserve, sprint_today
 )
 
 
@@ -147,3 +148,38 @@ class TestRestartAfterSprint:
 
     def test_a_sprint_not_across_midnight_keeps_restart(self):
         assert restart_after_sprint(datetime(2026, 12, 27, 0, 0, 0), PERIOD_END, 'sat18') is None
+
+
+class TestSprintToday:
+    def test_a_day_with_a_checked_sprint_later_is_a_sprint_day(self):
+        # Saturday 03:00, sat18 at Saturday 18:00
+        assert sprint_today(datetime(2026, 12, 26, 3, 0, 0), PERIOD_END, sprints=['sat18'])
+
+    def test_a_day_with_a_checked_sprint_earlier_is_a_sprint_day(self):
+        # Friday 21:00, fri18 at Friday 18:00
+        assert sprint_today(datetime(2026, 12, 25, 21, 0, 0), PERIOD_END, sprints=['fri18'])
+
+    def test_sat0_falls_on_saturday(self):
+        assert not sprint_today(datetime(2026, 12, 25, 21, 0, 0), PERIOD_END, sprints=['sat0'])
+        assert sprint_today(datetime(2026, 12, 26, 3, 0, 0), PERIOD_END, sprints=['sat0'])
+
+    def test_a_day_without_a_checked_sprint_is_not(self):
+        assert not sprint_today(datetime(2026, 12, 26, 3, 0, 0), PERIOD_END, sprints=['fri18', 'sun0'])
+
+    def test_the_weekend_a_week_before_period_end_is_not(self):
+        assert not sprint_today(datetime(2026, 12, 19, 3, 0, 0), PERIOD_END, sprints=['sat18'])
+
+    def test_no_sprint_checked_is_no_sprint_day(self):
+        assert not sprint_today(datetime(2026, 12, 26, 3, 0, 0), PERIOD_END, sprints=[])
+
+
+class TestFightAfterSearch:
+    def test_a_sprint_fights_whoever_is_left(self):
+        assert fight_after_search(in_sprint=True, remain=1)
+
+    def test_a_refresh_run_fights_what_would_overflow_at_the_next_refresh_point(self):
+        # 10 at most, a refresh point adds 5
+        assert fight_after_search(in_sprint=False, remain=6)
+
+    def test_a_refresh_run_keeps_what_would_not_overflow(self):
+        assert not fight_after_search(in_sprint=False, remain=5)

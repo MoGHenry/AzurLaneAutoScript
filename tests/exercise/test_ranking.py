@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from module.exercise.ranking import ranking_merge, ranking_rows, ranking_score
+from module.exercise.ranking import opponent_score, ranking_merge, ranking_rows, ranking_score
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
 
@@ -29,6 +29,40 @@ class TestRankingScore:
 
     def test_no_ranking_read_gives_no_score(self):
         assert ranking_score({}, 6) is None
+
+
+class TestOpponentScore:
+    def test_an_opponent_out_of_the_top_100_is_estimated_between_self_and_rank_100(self):
+        # From the issue: self 250th with 1141, rank 100 with 1200, an opponent 150th is about 1180
+        assert opponent_score({100: 1200}, 150, self_rank=250, self_score=1141) == 1180
+
+    def test_an_opponent_in_the_top_100_takes_its_score_on_the_ranking_page(self):
+        assert opponent_score(TOP_SCORES, 73, self_rank=250, self_score=1141) == 1217
+
+    def test_an_opponent_below_self_is_estimated_below_own_score(self):
+        # Self 250th with 1141, rank 100 with 1200: 59 over 150 ranks, 400th is 59 below self
+        assert opponent_score({100: 1200}, 400, self_rank=250, self_score=1141) == 1082
+
+    def test_self_in_the_top_100_takes_scores_of_opponents_in_it(self):
+        assert opponent_score(TOP_SCORES, 6, self_rank=73, self_score=1217) == 1234
+
+    def test_self_in_the_top_100_has_no_estimate_for_opponents_out_of_it(self):
+        assert opponent_score(TOP_SCORES, 150, self_rank=73, self_score=1217) is None
+
+    def test_self_at_rank_100_has_no_estimate_for_opponents_out_of_it(self):
+        assert opponent_score(TOP_SCORES, 150, self_rank=100, self_score=1212) is None
+
+    def test_no_ranking_read_has_no_estimate(self):
+        assert opponent_score({}, 150, self_rank=250, self_score=1141) is None
+
+    def test_own_score_unread_has_no_estimate(self):
+        assert opponent_score({100: 1200}, 150, self_rank=250, self_score=0) is None
+
+    def test_own_rank_unread_has_no_estimate(self):
+        assert opponent_score({100: 1200}, 150, self_rank=0, self_score=1141) is None
+
+    def test_an_opponent_rank_unread_has_no_score(self):
+        assert opponent_score({100: 1200}, 0, self_rank=250, self_score=1141) is None
 
 
 class TestRankingMerge:

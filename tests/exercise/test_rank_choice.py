@@ -2,7 +2,9 @@ import os
 
 import pytest
 
-from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
+from module.exercise.rank_choice import (
+    rank_choice_order, read_exercise_page, read_opponent_titles, score_choice_order
+)
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
 
@@ -34,6 +36,27 @@ class TestRankChoiceOrder:
     def test_an_unreadable_rank_gives_no_order(self, self_rank, ranks):
         order = rank_choice_order(self_rank=self_rank, ranks=ranks, powers=[6145, 16513, 7719, 5954])
         assert order is None
+
+
+class TestScoreChoiceOrder:
+    def test_opponents_scored_above_self_come_by_main_power(self):
+        # Self 1150. Above: 0 (1160, 9000), 2 (1300, 4000). Not above: 1 (1150), 3 (1100)
+        order = score_choice_order(self_score=1150, scores=[1160, 1150, 1300, 1100], powers=[9000, 1000, 4000, 2000])
+        assert order == [2, 0]
+
+    def test_an_opponent_of_unknown_score_is_left_out(self):
+        order = score_choice_order(self_score=1150, scores=[None, 1200, None, None], powers=[1000, 9000, 1000, 1000])
+        assert order == [1]
+
+    def test_no_one_scored_above_self_gives_no_opponent(self):
+        assert score_choice_order(self_score=1150, scores=[1100, 1150, None, 1000], powers=[1, 2, 3, 4]) == []
+
+    def test_ties_go_to_the_leftmost(self):
+        order = score_choice_order(self_score=1150, scores=[1200, 1160, 1170, 1200], powers=[5000, 3000, 3000, 5000])
+        assert order == [1, 2, 0, 3]
+
+    def test_own_score_unread_gives_none(self):
+        assert score_choice_order(self_score=0, scores=[1200, 1200, 1200, 1200], powers=[1, 2, 3, 4]) is None
 
 
 class TestReadExercisePage:
