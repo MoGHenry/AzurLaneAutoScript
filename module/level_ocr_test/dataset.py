@@ -244,21 +244,41 @@ def load_cells():
     return cells
 
 
-# The data split of #36. Thresholds and coordinates are tuned on TUNING alone, the data of #28, load_cells():
-# the 25 screenshots and the runs of DATA_RUNS. Everything else is HELD_OUT, only reported, never tuned on:
-# the #29 sidebar runs of HELD_OUT_RUNS, every dock run of DOCK_RUNS, the #31 dock among them,
-# and any run added later.
+# The data split of #71, which replaces that of #36. Research runs on the small data set alone, the screenshots
+# small.py chose and wrote to SMALL. It is the tuning set; everything else is HELD_OUT, read only by
+# evaluate.py --full to check the scheme chosen at the end, and any run added later.
 TUNING = 'tuning'
 HELD_OUT = 'held-out'
-TUNING_SOURCES = ('captures',) + tuple(sorted(set(DATA_RUNS.values())))
+SMALL = os.path.join(os.path.dirname(__file__), 'small.json')
+_small = None
 
 
-def split_of(cell):
+def load_small(path=SMALL):
     """
     Returns:
-        str: TUNING or HELD_OUT.
+        set[str]: The screenshots of the small data set, as screenshot_of() names them, empty if path is not there.
     """
-    if cell.source in TUNING_SOURCES:
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding='utf-8') as f:
+        return set(json.load(f)['screenshots'])
+
+
+def split_of(cell, small=None):
+    """
+    Args:
+        cell (Cell):
+        small (set[str]): From load_small(), load_small() itself if None.
+
+    Returns:
+        str: TUNING or HELD_OUT. A dock card is on the same side at any crop width.
+    """
+    global _small
+    if small is None:
+        if _small is None:
+            _small = load_small()
+        small = _small
+    if screenshot_of(cell) in small:
         return TUNING
     else:
         return HELD_OUT

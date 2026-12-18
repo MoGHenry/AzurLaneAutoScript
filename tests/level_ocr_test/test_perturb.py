@@ -1,6 +1,7 @@
 """Perturbations of #36 on slot crops, fed with small made-up crops whose pixels are counted by hand."""
 import numpy as np
 
+from module.level_ocr_test import dataset
 from module.level_ocr_test.dataset import Cell
 from module.level_ocr_test.perturb import brighten, merge_runs, onset, shift, swap_background
 
@@ -93,7 +94,9 @@ def test_merge_runs_joins_neighbouring_values_with_the_same_outputs():
     assert merge_runs([]) == []
 
 
-def test_swap_background_takes_the_background_of_a_tuning_slot_from_the_tuning_set_only():
+def test_swap_background_takes_the_background_of_a_tuning_slot_from_the_tuning_set_only(monkeypatch):
+    # The split of #71 goes by the screenshots of the small data set: the first two here
+    monkeypatch.setattr(dataset, '_small', {'run 12-4 fleet 1 #1', 'run 13-4 fleet 1 #1'})
     ship = made_up_slot('run 12-4 fleet 1 #1', 120, 0, text=True)
     tuning = made_up_slot('run 13-4 fleet 1 #1', 0, 100)
     held_out = Cell('#29', 'run 14-4 fleet 1 #1', 0, np.full((19, 68, 3), 170, dtype=np.uint8), 0)

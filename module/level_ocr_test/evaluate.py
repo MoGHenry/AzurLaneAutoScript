@@ -1,7 +1,10 @@
 """
 Evaluate the detection candidates of #28 on the labelled JP sidebar slots and dock cards of dataset.py.
 
-    python -m module.level_ocr_test.evaluate [--repeat N] [--build-templates] [--held-out] [--dock] [--output FILE]
+    python -m module.level_ocr_test.evaluate [--full] [--perturb] [--repeat N] [--build-templates] [--output FILE]
+
+Reads the small data set of #71, SMALL of dataset.py, chosen by small.py; --full reads every labelled slot,
+and --perturb, with --full only, reads them again under each perturbation.
 
 Prints a Markdown report, with LevelOcr of upstream master and the whole reading alone as references:
     1. Final accuracy of each reading, whole reading + check + second pass where needed, by data source.
@@ -21,7 +24,7 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
     9. Thresholds of #34: each detector of DETECTORS swept on the data of #28 alone, its stable intervals,
        the parts at its thresholds by data source, and the slots the fixed thresholds get wrong or barely right.
        The schemes of DETECTOR_SCHEMES run with each detector in the sections above, named scheme@detector.
-   10. The dock crop of #35: with --dock, the cards are read both as the run cropped them, 62 px,
+   10. The dock crop of #35: the cards are read both as the run cropped them, 62 px,
        and cut to DOCK_LEVEL_WIDTH of dataset.py, as a source and kind of their own, '#29 dock 61px'.
        The frame corner cards and the dark Lv.104 at each width, the whole reading and the second pass apart.
    11. The no-dash check of #38 against digit_count_crop_text_fallback: the slots each passes in one pass by kind,
@@ -50,8 +53,8 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
        as they are, and with --perturb under each perturbation too, with the cards the templates of #40
        add a wrong level on when 30 darker.
 
-The data split, dataset.py: thresholds and coordinates are swept on the tuning set alone, the data of #28;
-the #29 sidebar, the dock and every later run are held out, only reported.
+The data split of #71, dataset.py: research runs on the small data set alone, which is the tuning set;
+the rest is held out, read only with --full, once the scheme is chosen.
 """
 import argparse
 import re
@@ -970,7 +973,7 @@ def coordinates_section(tuning, dock):
 
     lines += ['', 'The sidebar grid itself, `Level._lv_grid()`, 1 px off: see the shifts in "Perturbations, #36".']
     if not dock:
-        lines += ['', 'Dock crop width: no dock data, add `--dock`.']
+        lines += ['', 'Dock crop width: no dock card in the data.']
         return lines
     rights = []
     for width in DOCK_WIDTHS:
@@ -1779,32 +1782,35 @@ def split_line(cells):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
-    parser.add_argument('--repeat', type=int, default=20,
-                        help='Times to read every screenshot for the timing, 0 not to time')
+    parser.add_argument('--repeat', type=int,
+                        help='Times to read every screenshot for the timing, 0 not to time; '
+                             '1 on the small data set, 20 with --full')
     parser.add_argument('--build-templates', action='store_true',
                         help='Cut the digit templates from the 25 screenshots before evaluating')
     parser.add_argument('--output', help='Also write the report to this file')
-    parser.add_argument('--held-out', action='store_true',
-                        help='Add the #29 sidebar runs, every slot saved, as a source of their own')
-    parser.add_argument('--dock', action='store_true',
-                        help='Add the dock runs with labelled cards, DOCK_RUNS in dataset.py, at 62 px and at DOCK_LEVEL_WIDTH')
+    parser.add_argument('--full', action='store_true',
+                        help='Read every labelled slot, not the small data set of #71 alone, to check the scheme chosen')
     parser.add_argument('--perturb', action='store_true',
-                        help='Read every slot again under each perturbation of perturb.py, about 1.5 hours')
+                        help='With --full only: read every slot again under each perturbation of perturb.py, about 1.5 hours')
     args = parser.parse_args()
+    if args.perturb and not args.full:
+        # #71: research runs on the small data set with no perturbation, the final check reads them all
+        parser.error('--perturb reads the perturbations on the final check alone, add --full')
+    if args.repeat is None:
+        # #71: one timing pass over the small data set is about 5.5 minutes, 20 would be 1.8 hours
+        args.repeat = 20 if args.full else 1
 
     if args.build_templates:
         save_templates(build_templates(load_captures()))
-    cells = load_cells()
-    if args.held_out:
-        cells += load_held_out()
-    # The templates of #40 are cut from the dock cards whether the cards are read or not.
+    # Every source, the dock at 62 px and at DOCK_LEVEL_WIDTH, then the small data set of #71 alone
+    # unless --full. The templates of #40 are cut from every dock card, read or not.
     # With no card there is no template, and the schemes of #40 read as the scheme they change
     cards = load_dock()
     templates = build_dock_templates(cards)
-    dock = []
-    if args.dock:
-        dock = cards
-        cells += dock + narrow_dock(dock)
+    cells = load_cells() + load_held_out() + cards + narrow_dock(cards)
+    if not args.full:
+        cells = [cell for cell in cells if split_of(cell) == TUNING]
+    dock = [cell for cell in cells if cell.kind == 'dock']
     if not cells:
         raise SystemExit('No labelled slots, see module/level_ocr_test/dataset.py')
     tuning = [cell for cell in cells if split_of(cell) == TUNING]
