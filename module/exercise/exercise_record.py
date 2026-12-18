@@ -229,11 +229,11 @@ def record_patrol(config_name, self_rank, self_score, ranks, baseline, opportuni
 
 # Base score of a win by the title before it, from BWiki 演习: (lowest score of the title, base score).
 # General ranks need the top 1000 as well, see exercise_base().
-# BWiki says a colonel of 1050 and above out of the top 1000 has base 10 as well, not yet seen in game.
+# BWiki says a colonel above 1050 out of the top 1000 has base 10 as well, not yet seen in game.
 # A general's bonus by score difference (opponent's score - own score), from BWiki 演习 revision 411861,
 # also used by a colonel of 1050 and above out of the top 1000, and at most 9:
 #   <= -71: -3, -70 to -35: -2, -34 to -1: -1, 0 to 34: 0, 35 to 70: +1, >= 71: +2
-# Seen in game: 40 gives +1. The other rows are not, and BWiki has not tried lower opponents.
+# Seen in game: 40 gives +1. The other rows are not, and BWiki is not sure of the negative ones.
 TITLE_BASE = [
     (850, 12),  # Colonel
     (400, 15),  # Captain to Commander
