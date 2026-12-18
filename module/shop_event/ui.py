@@ -8,6 +8,7 @@ from module.base.button import ButtonGrid
 from module.base.decorator import cached_property
 from module.base.timer import Timer
 from module.base.utils import color_similarity_2d, crop
+from module.config.resource_record import record_oil
 from module.config.utils import server_time_offset
 from module.exception import GameStuckError
 from module.logger import logger
@@ -194,6 +195,7 @@ class EventShopUI(UI):
             if amount >= 100:
                 break
 
+        record_oil(self.config.config_name, amount)
         return amount
 
     def handle_get_meowfficer(self):

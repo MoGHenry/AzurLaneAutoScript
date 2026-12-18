@@ -43,6 +43,7 @@ import module.webui.lang as lang
 from module.config.config import AzurLaneConfig, Function
 from module.config.deep import deep_get, deep_iter, deep_set
 from module.config.env import IS_ON_PHONE_CLOUD
+from module.config.resource_record import read_resource
 from module.config.server import to_server
 from module.config.utils import (
     alas_instance,
@@ -64,6 +65,7 @@ from module.webui.patch import fix_py37_subprocess_communicate, patch_executor, 
 from module.webui.pin import put_input, put_select
 from module.webui.process_manager import ProcessManager
 from module.webui.remote_access import RemoteAccess
+from module.webui.screen_peek import JS_SCREEN_PEEK_SHOW, ScreenPeekError, screen_peek
 from module.webui.setting import State
 from module.webui.updater import updater
 from module.webui.utils import (
@@ -419,10 +421,14 @@ class AlasGUI(Frame):
             put_scope(
                 "scheduler-bar",
                 [
-                    put_text(t("Gui.Overview.Scheduler")).style(
-                        "font-size: 1.25rem; margin: auto .5rem auto;"
+                    put_scope("overview_resource"),
+                    put_scope(
+                        "scheduler-bar-btns",
+                        [
+                            put_scope("peek_btn"),
+                            put_scope("scheduler_btn"),
+                        ],
                     ),
-                    put_scope("scheduler_btn"),
                 ],
             )
             put_scope(
@@ -441,6 +447,7 @@ class AlasGUI(Frame):
                     put_scope("pending_tasks"),
                 ],
             )
+            put_scope("peek")
             put_scope(
                 "waiting",
                 [
@@ -460,6 +467,9 @@ class AlasGUI(Frame):
             color_off="on",
             scope="scheduler_btn",
         )
+
+        self.alas_put_peek_button()
+        self.alas_update_overview_resource()
 
         log = RichLog("log")
 
@@ -582,11 +592,49 @@ class AlasGUI(Frame):
         except Exception as e:
             logger.exception(e)
 
+    def alas_put_peek_button(self, disabled=False) -> None:
+        clear("peek_btn")
+        put_button(
+            label=t("Gui.Button.Peek"),
+            onclick=self.alas_screen_peek,
+            color="off",
+            disabled=disabled,
+            scope="peek_btn",
+        )
+
+    def alas_screen_peek(self) -> None:
+        """
+        Show what the device shows now, to the session that clicked the button.
+        The image is taken in GUI process, so it works when scheduler is stopped or stuck.
+        """
+        self.alas_put_peek_button(disabled=True)
+        try:
+            self.alas_config.load()
+            image = screen_peek(self.alas_config.Emulator_Serial)
+        except ScreenPeekError as e:
+            logger.warning(f"Screen peek failed, {e}")
+            toast(f'{t("Gui.Button.Peek")}: {e}', duration=5, position="right", color="error")
+        else:
+            run_js(JS_SCREEN_PEEK_SHOW, src=image)
+        finally:
+            self.alas_put_peek_button()
+
+    def alas_update_overview_resource(self) -> None:
+        resource = read_resource(self.alas_name)
+        clear("overview_resource")
+        with use_scope("overview_resource"):
+            for name in ["Oil", "Coin"]:
+                # "—" until Alas reads it in a task for the first time
+                amount = resource.get(name, "—")
+                put_text(t(f"Gui.Overview.{name}")).style("--overview-resource-name--")
+                put_text(str(amount)).style("--overview-resource-amount--")
+
     def alas_update_overview_task(self) -> None:
         if not self.visible:
             return
         self.alas_config.load()
         self.alas_config.get_next_task()
+        self.alas_update_overview_resource()
 
         if len(self.alas_config.pending_task) >= 1:
             if self.alas.alive:

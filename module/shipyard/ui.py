@@ -2,6 +2,7 @@ from module.base.decorator import cached_property
 from module.base.timer import Timer
 from module.base.utils import area_pad
 from module.campaign.campaign_status import OCR_COIN
+from module.config.resource_record import record_coin
 from module.handler.assets import LOGIN_ANNOUNCE
 from module.logger import logger
 from module.shipyard.ui_globals import *
@@ -380,6 +381,9 @@ class ShipyardUI(UI):
             int: Coin amount
         """
         if self.ui_page_appear(page_main_white):
+            # Not kept for GUI. On JP, MAIN_OCR_COIN drops digits, it read 50994 as 91
             return MAIN_OCR_COIN.ocr(self.device.image)
         else:
-            return OCR_COIN.ocr(self.device.image)
+            amount = OCR_COIN.ocr(self.device.image)
+            record_coin(self.config.config_name, amount)
+            return amount

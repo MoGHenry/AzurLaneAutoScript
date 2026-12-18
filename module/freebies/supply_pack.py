@@ -3,6 +3,7 @@ from calendar import day_name
 from module.base.timer import Timer
 from module.campaign.campaign_status import CampaignStatus
 from module.combat.assets import GET_ITEMS_1, GET_ITEMS_2
+from module.config.resource_record import record_oil
 from module.config.utils import get_server_weekday
 from module.freebies.assets import *
 from module.logger import logger
@@ -142,6 +143,7 @@ class SupplyPack_250814(SupplyPack):
             if amount >= 100:
                 break
 
+        record_oil(self.config.config_name, amount)
         return amount
 
     def goto_supply_pack(self, skip_first_screenshot=True):
