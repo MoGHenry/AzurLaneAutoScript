@@ -65,18 +65,23 @@ The session opens its PR once the work is done and `/code-review` has run. It go
 
 ```bash
 git push -u origin <branch>
-gh pr create -R LmeSzinc/AzurLaneAutoScript --base <base> --head MoGHenry:<branch> --title "<subject>" --body-file <file>
+gh pr create -R LmeSzinc/AzurLaneAutoScript --draft --base <base> --head MoGHenry:<branch> --title "<subject>" --body-file <file>
 ```
 
 Opening it is outward-facing, under Henry's name, so Henry sees the body first:
 
-1. The session writes the title and body with the `pr` skill, which ends with the `unslop` steps, checks it with `scripts/check-gh-text.sh draft <file>`, renders it with the `show-me` skill, and asks one question, 「这份 PR 正文对吗？确认后我就 push、给上游开 PR。」, with two options: 「对，开 PR」 and 「先改几处」.
-2. On 「对」, it pushes the branch, opens the PR, and runs `GH_REPO=LmeSzinc/AzurLaneAutoScript scripts/check-gh-text.sh posted <file> issue <PR number>`. Then it comments on the fork's issue with the PR's link and the `/code-review` reports, as the `pr` skill's "评审" says, and swaps the issue's `ready-for-agent` for `upstream-pr`.
-3. On 「先改几处」, Henry says what to change. The session changes it, sends it again with a 「这次改了什么」 section on top, and asks again; that section is not posted.
+1. The session writes the title and body with the `pr` skill, which ends with the `unslop` steps, checks it with `scripts/check-gh-text.sh draft <file>`, renders it with the `show-me` skill, and asks one question, 「这份 PR 正文对吗？确认后我就 push、给上游开草稿 PR。」, with two options: 「对，开草稿 PR」 and 「先改几处」.
+2. On 「对」, it pushes the branch, opens the PR as a draft, and runs `GH_REPO=LmeSzinc/AzurLaneAutoScript scripts/check-gh-text.sh posted <file> issue <PR number>`. Screenshots go into the body with Claude in Chrome: edit the description, `file_upload` to its hidden file input, and check where they landed. Then it comments on the fork's issue with 「已提交上游」 and the `/code-review` reports, as the `pr` skill's "评审" says, and swaps the issue's `ready-for-agent` for `upstream-pr`.
+3. Henry reviews the draft on GitHub. On his 「对」, `gh pr ready`. No `--add-reviewer`: an outside contributor lacks the permission, and the maintainers read new PRs anyway.
+4. On 「先改几处」, at either question, Henry says what to change. The session changes it, sends it again with a 「这次改了什么」 section on top, and asks again; that section is not posted.
+
+**No link from the fork to upstream.** A fork issue, comment or commit, on `agents` too, never holds `LmeSzinc/AzurLaneAutoScript#<n>`, an upstream URL, or a bare `#<n>` that the fork has no issue for, as GitHub resolves that one to upstream's. Any of these puts a "MoGHenry referenced this" event on the upstream PR, which shows the fork's issue and its agent labels, and editing the text does not remove it (the JP LevelOcr PR, 2026-12-05: undoing it meant deleting the fork issue). Name an upstream PR in words, such as "the JP LevelOcr PR". After pushing, `gh api repos/LmeSzinc/AzurLaneAutoScript/issues/<n>/timeline` shows any `referenced` or `cross-referenced` event.
 
 Once the PR is open, pushes to its branch need no question; a change to its body and a comment on it, or a reply to an upstream reviewer, go through the `unslop` steps (`.claude/skills/unslop/SKILL.md`) and are shown to Henry first, the same way. A commit message that review finds wrong is fixed before the push with `scripts/reword-commit.sh <commit> <message file>`.
 
-No session merges a pull request: upstream's maintainers merge, and the guardrail hook refuses `gh pr merge` in every form. When upstream merges the PR, the session that is still open, or the next one Henry points at it, closes the fork's issue with the merge's link and removes the worktree. When upstream closes it unmerged, the issue goes back to Henry with what the reviewer said.
+No session merges a pull request: upstream's maintainers merge, and the guardrail hook refuses `gh pr merge` in every form. When upstream merges the PR, the session that is still open, or the next one Henry points at it, closes the fork's issue with 「上游已合并」 and removes the worktree. When upstream closes it unmerged, the issue goes back to Henry with what the reviewer said.
+
+An issue whose work ends on a fork-only branch has no PR: once every acceptance item is met, the session posts the results on it and closes it, `gh issue close <n> -R MoGHenry/AzurLaneAutoScript --reason completed`.
 
 ## Agent config changes
 

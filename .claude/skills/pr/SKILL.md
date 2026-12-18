@@ -22,4 +22,4 @@ Not in the body. The `/code-review` reports, a one-line summary of each, and wha
 
 ## Closing line
 
-None in the body: a `Closes` line in an upstream PR cannot close an issue on the fork. Instead, the fork's issue gets the PR's link when it opens, and is closed once upstream merges the PR (`docs/agents/sessions.md`).
+None in the body: a `Closes` line in an upstream PR cannot close an issue on the fork. Instead, the fork's issue gets 「已提交上游」, with no link, when it opens, and is closed once upstream merges the PR (`docs/agents/sessions.md`, "No link from the fork to upstream").
