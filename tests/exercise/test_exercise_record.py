@@ -13,7 +13,8 @@ FIXTURE_OLD_HEADER = os.path.join(os.path.dirname(__file__), 'fixtures', 'exerci
 
 HEADER = (
     'time,type,opponent,opponent_rank,opponent_baseline_rank,opponent_title,opponent_main_power,'
-    'self_rank_before,self_score_before,result,self_rank_after,self_score_after,base,bonus'
+    'self_rank_before,self_score_before,result,self_rank_after,self_score_after,base,bonus,'
+    'opponent_score,rank100_score'
 )
 
 
@@ -30,6 +31,8 @@ def fight(**kwargs):
         opponent_main_power=6145, self_rank_before=615, self_score_before=359,
         # Lieutenant, base 17
         result='win', self_rank_after=601, self_score_after=379,
+        # Rank 526 is out of the top 100
+        opponent_score=None, rank100_score=1212,
     )
     row.update(kwargs)
     return row
@@ -42,7 +45,7 @@ class TestRecordExercise:
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
         assert lines == [
             HEADER,
-            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3',
+            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3,,1212',
         ]
 
     def test_an_existing_file_gets_only_the_new_row(self, config_dir):
@@ -53,8 +56,8 @@ class TestRecordExercise:
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
         assert lines[0] == HEADER
         assert lines[1:] == [
-            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3',
-            '2026-12-15T18:02:00+09:00,refresh,2,526,540,中尉,6145,615,359,lose,615,359,0,0',
+            '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3,,1212',
+            '2026-12-15T18:02:00+09:00,refresh,2,526,540,中尉,6145,615,359,lose,615,359,0,0,,1212',
         ]
 
     def test_values_unread_are_empty_cells_and_an_unread_bonus_is_0(self, config_dir):
@@ -62,19 +65,19 @@ class TestRecordExercise:
         record_exercise('alas', row, now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,,17,0'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,,,6145,615,359,win,601,,17,0,,1212'
 
     def test_an_unknown_result_has_base_and_bonus_0(self, config_dir):
         record_exercise('alas', fight(result=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,,601,379,0,0'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,359,,601,379,0,0,,1212'
 
     def test_a_win_with_the_score_before_unread_has_base_and_bonus_0(self, config_dir):
         record_exercise('alas', fight(self_score_before=None), now=datetime(2026, 12, 15, 18, 1, 23, tzinfo=JST))
 
         lines = (config_dir / 'alas.exercise.csv').read_text(encoding='utf-8').splitlines()
-        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,,win,601,379,0,0'
+        assert lines[1] == '2026-12-15T18:01:23+09:00,refresh,2,526,540,中尉,6145,615,,win,601,379,0,0,,1212'
 
     def test_time_in_another_zone_is_written_in_jst(self, config_dir):
         # 04:01:23 New York (UTC-5) is 18:01:23 JST
@@ -95,15 +98,15 @@ class TestRecordExercise:
         assert lines[0] == HEADER
         assert len(lines) == 12
         # Captain to Commander, base 15. Bonus from BWiki, checked by hand on 2026-12-17.
-        assert [line.split(',')[-2:] for line in lines[1:11]] == [
+        assert [line.split(',')[-4:-2] for line in lines[1:11]] == [
             ['15', '3'], ['15', '0'], ['15', '0'], ['15', '0'], ['15', '1'],
             ['15', '3'], ['15', '0'], ['15', '0'], ['15', '0'], ['15', '0'],
         ]
-        assert lines[1] == '2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3'
-        assert lines[11] == '2026-12-17T13:00:00+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3'
+        assert lines[1] == '2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3,,'
+        assert lines[11] == '2026-12-17T13:00:00+09:00,refresh,2,526,540,中尉,6145,615,359,win,601,379,17,3,,1212'
 
     def test_old_rows_of_a_loss_or_a_score_unread_follow_the_same_rules(self, config_dir):
-        old_header = HEADER[:-len(',base,bonus')]
+        old_header = HEADER[:-len(',base,bonus,opponent_score,rank100_score')]
         with open(config_dir / 'alas.exercise.csv', 'w', encoding='utf-8', newline='') as f:
             f.write(old_header + '\n')
             f.write('2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,lose,465,684\n')
@@ -115,8 +118,26 @@ class TestRecordExercise:
 
         with open(config_dir / 'alas.exercise.csv', encoding='utf-8', newline='') as f:
             lines = f.read().splitlines()
-        assert [line.split(',')[-2:] for line in lines[1:5]] == [
+        assert [line.split(',')[-4:-2] for line in lines[1:5]] == [
             ['0', '0'], ['15', '0'], ['0', '0'], ['0', '0'],
+        ]
+
+    def test_a_header_without_ranking_columns_is_upgraded_and_old_rows_leave_them_empty(self, config_dir):
+        # The header of #69, with base and bonus
+        old_header = HEADER[:-len(',opponent_score,rank100_score')]
+        with open(config_dir / 'alas.exercise.csv', 'w', encoding='utf-8', newline='') as f:
+            f.write(old_header + '\n')
+            f.write('2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3\n')
+
+        record_exercise('alas', fight(opponent_rank=73, opponent_score=1219),
+                        now=datetime(2026, 12, 17, 13, 0, 0, tzinfo=JST))
+
+        with open(config_dir / 'alas.exercise.csv', encoding='utf-8', newline='') as f:
+            lines = f.read().splitlines()
+        assert lines == [
+            HEADER,
+            '2026-12-16T19:53:36+09:00,refresh,1,12,12,中佐,7931,465,684,win,357,702,15,3,,',
+            '2026-12-17T13:00:00+09:00,refresh,2,73,540,中尉,6145,615,359,win,601,379,17,3,1219,1212',
         ]
 
     def test_a_file_that_cannot_be_written_does_not_raise(self, config_dir):

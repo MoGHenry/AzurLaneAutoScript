@@ -11,6 +11,7 @@ from module.exercise.exercise_record import (
     sprint_push_text, update_baseline
 )
 from module.exercise.rank_choice import rank_choice_order, read_exercise_page, read_opponent_titles
+from module.exercise.ranking import ExerciseRanking, RANKING_TOP, ranking_score
 from module.handler.login import LoginHandler
 from module.logger import logger
 from module.notify import handle_notify
@@ -395,7 +396,7 @@ def opportunistic_choice(self_rank, ranks, baseline):
     return choice
 
 
-class Exercise(ExerciseCombat):
+class Exercise(ExerciseCombat, ExerciseRanking):
     opponent_change_count = 0
     remain = 0
     preserve = 0
@@ -403,6 +404,8 @@ class Exercise(ExerciseCombat):
     run_type = 'other'
     # Last reading of page_exercise, None if opponents may have changed since
     page_reading = None
+    # Score by rank of the top 100 on the ranking page, read before the first fight of a run. None if not yet.
+    top_scores = None
 
     def _new_opponent(self):
         logger.info('New opponent')
@@ -574,6 +577,9 @@ class Exercise(ExerciseCombat):
         if server.server != 'jp':
             return super()._combat(opponent)
 
+        # Reading the top 100 takes about 2.5 minutes, so once a run, and only in a run that fights
+        if self.top_scores is None:
+            self.top_scores = self.ranking_read_top()
         before = self.page_reading
         if before is None:
             before = self._read_exercise_page()
@@ -639,6 +645,8 @@ class Exercise(ExerciseCombat):
             'result': result,
             'self_rank_after': read_or_none(after['self_rank']),
             'self_score_after': read_or_none(after['self_score']),
+            'opponent_score': ranking_score(self.top_scores, before['ranks'][opponent]),
+            'rank100_score': self.top_scores.get(RANKING_TOP),
         }
         logger.attr('Exercise_record', row)
         record_exercise(self.config.config_name, row)
@@ -1043,6 +1051,7 @@ class Exercise(ExerciseCombat):
 
     def run(self):
         self.page_reading = None
+        self.top_scores = None
         sprints = self._get_sprints()
         logger.attr('Exercise_sprints', sprints)
         if self._sprint_yield_to_cross_month(sprints):

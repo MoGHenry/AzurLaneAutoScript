@@ -86,6 +86,8 @@ def update_baseline(baseline, ranks):
 EXERCISE_FIELDS = [
     'time', 'type', 'opponent', 'opponent_rank', 'opponent_baseline_rank', 'opponent_title', 'opponent_main_power',
     'self_rank_before', 'self_score_before', 'result', 'self_rank_after', 'self_score_after', 'base', 'bonus',
+    # From the ranking page: the opponent's score if in the top 100, and the score of rank 100
+    'opponent_score', 'rank100_score',
 ]
 
 
@@ -120,7 +122,8 @@ def record_exercise(config_name, row, now=None):
 def upgrade_exercise_record(file):
     """
     Rewrite a record of older columns to EXERCISE_FIELDS.
-    Old rows get `base` and `bonus` from their own scores, the same way new rows do.
+    Old rows get `base` and `bonus` from their own scores, the same way new rows do,
+    and `opponent_score` and `rank100_score` empty, as the ranking page was not read for them.
 
     Args:
         file (str):
