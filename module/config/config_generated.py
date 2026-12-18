@@ -72,6 +72,10 @@ class GeneratedConfig:
     OldRetire_SSR = False
     OldRetire_RetireAmount = 'retire_all'  # retire_all, retire_10
 
+    # Group `MailStorage`
+    MailStorage_Oil = 0
+    MailStorage_Coin = 0
+
     # Group `Campaign`
     Campaign_Name = '12-4'
     Campaign_Event = 'campaign_main'  # campaign_main

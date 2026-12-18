@@ -50,6 +50,10 @@
       "name": "重啟設定",
       "help": ""
     },
+    "MailStorage": {
+      "name": "郵箱物資提取",
+      "help": ""
+    },
     "Main": {
       "name": "主線圖",
       "help": ""
@@ -709,6 +713,20 @@
       "help": "",
       "retire_all": "退役全部",
       "retire_10": "退役10個"
+    }
+  },
+  "MailStorage": {
+    "_info": {
+      "name": "郵箱物資提取",
+      "help": "從郵箱貯蔵庫取出的數量，0 表示不取；取完自動關閉本任務，數量保留"
+    },
+    "Oil": {
+      "name": "提取石油",
+      "help": ""
+    },
+    "Coin": {
+      "name": "提取金幣",
+      "help": ""
     }
   },
   "Campaign": {
