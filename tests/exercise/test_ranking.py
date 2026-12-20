@@ -2,7 +2,9 @@ import os
 
 import pytest
 
-from module.exercise.ranking import opponent_score, ranking_merge, ranking_rows, ranking_score
+from module.exercise.ranking import (
+    RANKING_DRAG, ExerciseRanking, opponent_score, ranking_merge, ranking_rows, ranking_score
+)
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
 
@@ -110,3 +112,78 @@ class TestRankingRows:
 
     def test_the_last_screen_reads_rank_100(self):
         assert self.read('ranking_98_to_100.png') == [(98, 1212), (99, 1212), (100, 1212)]
+
+
+def screen(rank):
+    """3 rows from rank on, as ranking_rows() reads them"""
+    return [(rank + index, 2000 - rank - index) for index in range(3)]
+
+
+# The list dragged from its top to rank 100, 3 rows a drag
+SCREENS = [screen(rank) for rank in range(4, 98, 3)] + [screen(98)]
+
+
+class Device:
+    def __init__(self):
+        self.click_record_clears = 0
+
+    def click_record_clear(self):
+        self.click_record_clears += 1
+
+
+class TestRankingReadList:
+    """
+    The game drops a drag whose touch goes down while it waits on a server reply,
+    which leaves the list where it was (JP, 2026-12-20).
+    """
+
+    @staticmethod
+    def read(monkeypatch, screens):
+        """
+        Args:
+            screens (list[list[tuple[int, int]]]): Rows after each drag
+
+        Returns:
+            dict[int, int], list[tuple[int, int]], Device: Scores read, drag vectors, the device
+        """
+        ranking = ExerciseRanking.__new__(ExerciseRanking)
+        ranking.device = Device()
+        drags = []
+        remain = iter(screens)
+
+        def drag(vector):
+            drags.append(vector)
+            return next(remain)
+
+        monkeypatch.setattr(ranking, '_ranking_wait_rows', lambda top=False: [(1, 2000), (2, 1999), (3, 1998)])
+        monkeypatch.setattr(ranking, '_ranking_drag', drag)
+        return ranking._ranking_read_list(), drags, ranking.device
+
+    def test_the_list_dragged_to_rank_100_reads_the_top_100(self, monkeypatch):
+        top_scores, drags, _ = self.read(monkeypatch, SCREENS)
+        assert sorted(top_scores) == list(range(1, 101))
+
+    def test_a_dropped_drag_is_dragged_again(self, monkeypatch):
+        screens = SCREENS[:10] + [SCREENS[9]] + SCREENS[10:]
+        top_scores, drags, _ = self.read(monkeypatch, screens)
+        assert sorted(top_scores) == list(range(1, 101))
+        assert drags == [RANKING_DRAG] * len(screens)
+
+    def test_4_dropped_drags_in_a_row_still_read_the_top_100(self, monkeypatch):
+        screens = SCREENS[:10] + [SCREENS[9]] * 4 + SCREENS[10:]
+        top_scores, drags, device = self.read(monkeypatch, screens)
+        assert sorted(top_scores) == list(range(1, 101))
+        # Each drag reads a new rank or is dragged again, and drags count as clicks
+        assert device.click_record_clears == len(drags)
+
+    def test_a_drag_that_moves_resets_the_count(self, monkeypatch):
+        screens = SCREENS[:10] + [SCREENS[9]] * 4 + SCREENS[10:20] + [SCREENS[19]] * 4 + SCREENS[20:]
+        top_scores, drags, _ = self.read(monkeypatch, screens)
+        assert sorted(top_scores) == list(range(1, 101))
+
+    def test_5_dropped_drags_in_a_row_stop_the_reading(self, monkeypatch, caplog):
+        screens = SCREENS[:10] + [SCREENS[9]] * 5 + SCREENS[10:]
+        top_scores, drags, _ = self.read(monkeypatch, screens)
+        assert max(top_scores) == SCREENS[9][-1][0]
+        assert len(drags) == 15
+        assert 'Ranking list not moved by 5 drags after rank 33' in caplog.text

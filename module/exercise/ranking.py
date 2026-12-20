@@ -23,6 +23,11 @@ RANKING_DRAG = (0, -250)
 # About 1 row back, so the row skipped comes into view while the last row read stays
 RANKING_DRAG_BACK = (0, 150)
 RANKING_DRAG_MAX = 100
+# The game drops a touch that goes down while it waits on a server reply, such as its heartbeat,
+# sent about every 60s and answered 0.1s later: the drag leaves the list where it was.
+# On JP (2026-12-20), the 7 drags of 282 that went down 0.015 to 0.059s after the heartbeat moved nothing,
+# and all others moved, so a list that stays below rank 100 is dragged again.
+RANKING_DRAG_DROPPED_MAX = 5
 
 
 class RankingRankOcr(Digit):
@@ -200,14 +205,22 @@ class ExerciseRanking(UI):
         rows = self._ranking_wait_rows(top=True)
         ranking_merge(top_scores, rows)
         last = rows
+        dropped = 0
         for _ in range(RANKING_DRAG_MAX):
             read_to = max(top_scores, default=0)
             if read_to >= RANKING_TOP:
                 break
             rows = self._ranking_drag(RANKING_DRAG)
             if rows == last:
-                logger.info('Ranking list reached its end')
-                break
+                # The list lists the top 100, so below rank 100 it hasn't ended: the drag was dropped
+                dropped += 1
+                if dropped >= RANKING_DRAG_DROPPED_MAX:
+                    logger.warning(f'Ranking list not moved by {dropped} drags after rank {read_to}')
+                    break
+                logger.info(f'Ranking drag dropped after rank {read_to}, drag again')
+                self.device.click_record_clear()
+                continue
+            dropped = 0
             if rows and rows[0][0] > read_to + 1:
                 # A drag moved 183 to 260px mostly, but the first one 460px, past rows not read yet
                 logger.info(f'Ranking rows skipped after rank {read_to}, drag back')
