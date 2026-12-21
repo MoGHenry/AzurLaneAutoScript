@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 
 from module.base.utils import area_offset, crop, random_rectangle_vector_opted, rgb2luma
-from module.exercise.assets import EXERCISE_RANKING, RANKING_CHECK, RANKING_LIST, TEMPLATE_RANKING_STAR
+from module.exercise.assets import EXERCISE_RANKING, RANKING_CHECK, RANKING_LIST, RANKING_SCROLL, TEMPLATE_RANKING_STAR
 from module.logger import logger
 from module.ocr.ocr import Digit
 from module.ui.page import page_exercise
@@ -28,6 +28,19 @@ RANKING_DRAG_MAX = 100
 # On JP (2026-12-20), the 7 drags of 282 that went down 0.015 to 0.059s after the heartbeat moved nothing,
 # and all others moved, so a list that stays below rank 100 is dragged again.
 RANKING_DRAG_DROPPED_MAX = 5
+# Rows read on a screen: the first fully visible row is the list position, 2 or 3 rows are visible,
+# so a rank shows from position RANKING_TOP - 2 at the end of the list.
+RANKING_POSITION_MAX = RANKING_TOP - 2
+# The scrollbar thumb is yellow, about (248, 207, 66), on a track darker than (75, 75, 100), and 46px high.
+# Dragging it scrolls the list at once: its top goes from y=141 at position 1 to y=514 at position 98,
+# and positions between were linear in it within 1 (JP, 2026-12-21, 10 drags).
+RANKING_THUMB_TOP = (141, 514)
+# A rank is found in at most this many drags, a dropped one counted too
+RANKING_FIND_MAX = RANKING_DRAG_DROPPED_MAX
+# Positions up to this far are reached by dragging the list a row each, more by the thumb.
+# A row is 142px, 3 rows fill the list; a position is 3.8px of the thumb, shorter than a drag may need.
+RANKING_ROW = 142
+RANKING_ROW_DRAG_MAX = 3
 
 
 class RankingRankOcr(Digit):
@@ -98,6 +111,76 @@ def ranking_rows(image, top=False):
         for index in range(min(RANKING_MEDALS, len(ranks))):
             ranks[index] = index + 1
     return list(zip(ranks, scores))
+
+
+def ranking_position(rows):
+    """
+    Args:
+        rows (list[tuple[int, int]]): See ranking_rows()
+
+    Returns:
+        int: Rank of the first row, from the first rank read. None if no rank read.
+    """
+    for index, (rank, _) in enumerate(rows):
+        if rank > 0:
+            return rank - index
+    return None
+
+
+def ranking_thumb(image):
+    """
+    Args:
+        image: Screenshot of the ranking page
+
+    Returns:
+        tuple[int, int]: Top and bottom y of the scrollbar thumb, None if not found
+    """
+    area = RANKING_SCROLL.area
+    # Average each row of the track, as its edges blend into the background
+    rows = cv2.reduce(crop(image, area, copy=False).astype(np.float32), 1, cv2.REDUCE_AVG)[:, 0]
+    yellow = np.where(rows[:, 0] - rows[:, 2] > 80)[0]
+    if not len(yellow):
+        return None
+    return int(yellow[0] + area[1]), int(yellow[-1] + area[1])
+
+
+def ranking_thumb_position(top):
+    """
+    Args:
+        top (int): Top y of the thumb
+
+    Returns:
+        int: List position the thumb shows, see RANKING_THUMB_TOP
+    """
+    low, high = RANKING_THUMB_TOP
+    position = 1 + (top - low) * (RANKING_POSITION_MAX - 1) / (high - low)
+    return int(min(max(round(position), 1), RANKING_POSITION_MAX))
+
+
+def ranking_thumb_top(position):
+    """
+    Args:
+        position (int): List position
+
+    Returns:
+        int: Top y of the thumb at the position, see RANKING_THUMB_TOP
+    """
+    low, high = RANKING_THUMB_TOP
+    return int(round(low + (position - 1) * (high - low) / (RANKING_POSITION_MAX - 1)))
+
+
+def ranking_target(rank):
+    """
+    Args:
+        rank (int): Rank to read, 1 to RANKING_TOP
+
+    Returns:
+        int: List position to read it at, with the rank on the second row.
+            Medals are read at the top of the list only.
+    """
+    if rank <= RANKING_MEDALS:
+        return 1
+    return min(rank - 1, RANKING_POSITION_MAX)
 
 
 def ranking_merge(top_scores, rows):
@@ -234,26 +317,118 @@ class ExerciseRanking(UI):
             logger.warning('Ranking list not read to the end')
         return top_scores
 
-    def ranking_read_top(self):
+    def _ranking_thumb_drag(self, thumb, position):
         """
-        Read rank and score of own title's top 100 on the ranking page.
+        Drag the scrollbar thumb to show a list position.
+
+        Args:
+            thumb (tuple[int, int]): Top and bottom y of the thumb now
+            position (int):
 
         Returns:
-            dict[int, int]: Score by rank, ranks unread left out
+            list[tuple[int, int]]: Rows after the drag, see ranking_rows()
+        """
+        x = (RANKING_SCROLL.area[0] + RANKING_SCROLL.area[2]) // 2
+        y = (thumb[0] + thumb[1]) // 2
+        y2 = y + ranking_thumb_top(position) - thumb[0]
+        # Past the ends of the track, so the list surely reaches its end
+        if position <= 1:
+            y2 -= 20
+        if position >= RANKING_POSITION_MAX:
+            y2 += 20
+        p2 = (x, y2)
+        # The thumb is 6px wide, so the drag starts at its middle, not at random in it
+        self.device.drag((x, y), p2, point_random=(0, 0, 0, 0), hold_duration=0.1, name='RANKING_THUMB_DRAG')
+        return self._ranking_wait_rows()
+
+    def _ranking_find(self, rank, top_scores):
+        """
+        Show a rank by dragging the thumb, or the list for a few rows, and read the rows shown.
+
+        Args:
+            rank (int): 1 to RANKING_TOP
+            top_scores (dict[int, int]): Score by rank, read so far, rows read here added
+
+        Returns:
+            bool: True if the rank is read
+
+        Pages:
+            in: RANKING_CHECK
+        """
+        target = ranking_target(rank)
+        for drags in range(RANKING_FIND_MAX + 1):
+            image = self.device.image
+            thumb = ranking_thumb(image)
+            if thumb is None:
+                logger.warning('Ranking scrollbar thumb not found')
+                return False
+            rows = ranking_rows(image)
+            position = ranking_position(rows)
+            if rows and position is None and ranking_thumb_position(thumb[0]) <= 2:
+                # Ranks 1 to 3 are medals, read by place at the top of the list, where no rank is digits.
+                # Position 2 shows rank 4, so the thumb only has to be near the top.
+                rows = ranking_rows(image, top=True)
+                position = 1
+            if position is not None and ranking_merge(top_scores, rows) and rank in top_scores:
+                return True
+            if drags >= RANKING_FIND_MAX:
+                break
+            if position is None:
+                position = ranking_thumb_position(thumb[0])
+            logger.info(f'Ranking rank {rank} not shown at position {position}, go to position {target}')
+            if position != target and abs(target - position) <= RANKING_ROW_DRAG_MAX:
+                self._ranking_drag((0, -RANKING_ROW * (target - position)))
+            else:
+                self._ranking_thumb_drag(thumb, target)
+        logger.warning(f'Ranking rank {rank} not found in {RANKING_FIND_MAX} drags')
+        return False
+
+    def _ranking_open(self):
+        self.ui_click(EXERCISE_RANKING, check_button=RANKING_CHECK, appear_button=page_exercise.check_button,
+                      skip_first_screenshot=True)
+        # The list opens at its top
+        self._ranking_wait_rows(top=True)
+
+    def ranking_read(self, ranks):
+        """
+        Read the scores of ranks in the top 100 on the ranking page.
+        If one can't be found, read the whole top 100 as before.
+
+        Args:
+            ranks (list[int]): Ranks to read, those out of the top 100 left out
+
+        Returns:
+            dict[int, int]: Score by rank, ranks unread left out.
+                Rows shown on the way are in too, and with the whole top 100 read, all of it.
 
         Pages:
             in: page_exercise
             out: page_exercise
         """
+        ranks = sorted(set(rank for rank in ranks if 1 <= rank <= RANKING_TOP))
+        if not ranks:
+            return {}
         logger.hr('Exercise ranking', level=2)
-        self.ui_click(EXERCISE_RANKING, check_button=RANKING_CHECK, appear_button=page_exercise.check_button,
-                      skip_first_screenshot=True)
-        top_scores = self._ranking_read_list()
+        logger.attr('Ranking_read', ranks)
+        self._ranking_open()
+        top_scores = {}
+        for rank in ranks:
+            if rank in top_scores:
+                continue
+            found = self._ranking_find(rank, top_scores)
+            # Each drag is a click to Alas
+            self.device.click_record_clear()
+            if not found:
+                logger.warning(f'Ranking rank {rank} unread, read the top {RANKING_TOP}')
+                # The full read starts from the top of the list, where the page opens
+                self.ui_back(check_button=page_exercise.check_button)
+                self._ranking_open()
+                top_scores.update(self._ranking_read_list())
+                break
         self.ui_back(check_button=page_exercise.check_button)
 
-        missing = [rank for rank in range(1, RANKING_TOP + 1) if rank not in top_scores]
         logger.attr('Ranking_top_scores', dict(sorted(top_scores.items())))
+        missing = [rank for rank in ranks if rank not in top_scores]
         if missing:
             logger.warning(f'Ranking unread: {missing}')
-        logger.attr('Ranking_100_score', top_scores.get(RANKING_TOP))
         return top_scores

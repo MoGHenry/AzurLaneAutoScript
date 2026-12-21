@@ -195,20 +195,17 @@ def sprint_today(now, period_end, sprints):
     return False
 
 
-def fight_after_search(in_sprint, remain):
+def fight_after_search(remain):
     """
     After OPPONENT_SEARCH_REFRESH refreshes found no opponent scored above self.
+    A sprint chooses by rank, so never gets here.
 
     Args:
-        in_sprint (bool):
         remain (int): Exercise remain
 
     Returns:
-        bool: True to fight opponents scored below self anyway.
-            A sprint fights them, a refresh run only what would overflow at the next refresh point.
+        bool: True to fight opponents scored below self anyway, only what would overflow at the next refresh point.
     """
-    if in_sprint:
-        return True
     return remain > EXERCISE_MAX - EXERCISE_REFRESH_ADD
 
 
@@ -513,7 +510,8 @@ class Exercise(ExerciseCombat, ExerciseRanking):
     run_type = 'other'
     # Last reading of page_exercise, None if opponents may have changed since
     page_reading = None
-    # Score by rank of the top 100 on the ranking page, read before the first fight of a run. None if not yet.
+    # Score by rank in the top 100, read on the ranking page as needed in this run, see _ranking_scores().
+    # An empty dict once a run starts.
     top_scores = None
     # True if a run stops fighting, as it found no opponent scored above self and keeps exercise for later
     opponent_search_stop = False
@@ -688,12 +686,12 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         if server.server != 'jp':
             return super()._combat(opponent)
 
-        # Reading the top 100 takes about 2.5 minutes, so once a run, and only in a run that fights
-        if self.top_scores is None:
-            self.top_scores = self.ranking_read_top()
         before = self.page_reading
         if before is None:
             before = self._read_exercise_page()
+        # For the record. A sprint chooses by rank and doesn't open the ranking page, so it records no score.
+        if self.run_type != 'sprint':
+            self._ranking_scores([RANKING_TOP, before['ranks'][opponent]])
 
         success = super()._combat(opponent)
         results = self.combat_results
@@ -762,17 +760,40 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         logger.attr('Exercise_record', row)
         record_exercise(self.config.config_name, row)
 
-    def _opponent_scores(self, reading):
+    def _ranking_scores(self, ranks):
+        """
+        Read the scores of ranks on the ranking page, those not read in this run yet.
+
+        Args:
+            ranks (list[int]): Ranks, those out of the top 100 or unread left out
+
+        Returns:
+            dict[int, int]: Score by rank, all read in this run.
+                If the ranking page fell back to reading the whole top 100, all of it,
+                which isn't kept for later, as scores change.
+        """
+        wanted = [rank for rank in ranks if 1 <= rank <= RANKING_TOP and rank not in self.top_scores]
+        if not wanted:
+            return self.top_scores
+        read = self.ranking_read(wanted)
+        for rank in wanted:
+            if rank in read:
+                self.top_scores[rank] = read[rank]
+        logger.attr('Ranking_100_score', self.top_scores.get(RANKING_TOP))
+        return {**read, **self.top_scores}
+
+    def _opponent_scores(self, reading, top_scores):
         """
         Args:
             reading (dict): Reading of page_exercise
+            top_scores (dict[int, int]): Score by rank, see _ranking_scores()
 
         Returns:
-            list[int, None]: Score of each opponent from self.top_scores, see opponent_score()
+            list[int, None]: Score of each opponent, see opponent_score()
         """
         scores = []
         for index, rank in enumerate(reading['ranks']):
-            score = opponent_score(self.top_scores, rank, self_rank=reading['self_rank'],
+            score = opponent_score(top_scores, rank, self_rank=reading['self_rank'],
                                    self_score=reading['self_score'])
             if score is None:
                 logger.attr(f'OPPONENT_{index}', f'rank {rank}, score unknown')
@@ -790,24 +811,23 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         """
         Attack opponents scored above self, lowest main power first, as a win over them takes a bonus.
         Refresh up to OPPONENT_SEARCH_REFRESH times to find them.
-        If none is found, a sprint attacks by rank choice anyway, a refresh run only what would overflow.
+        If none is found, a refresh run attacks by rank choice only what would overflow.
         If scores are unknown, attack by rank choice.
 
         Returns:
             bool: True if a fight finished, won or lost.
                 False if failed to defeat any opponent and refresh exhausted, or if this run stops searching.
         """
-        if self.top_scores is None:
-            self.top_scores = self.ranking_read_top()
         searched = 0
         while 1:
             reading = self.page_reading
             if reading is None:
                 reading = self._read_exercise_page()
-            scores = self._opponent_scores(reading)
+            top_scores = self._ranking_scores([RANKING_TOP] + reading['ranks'])
+            scores = self._opponent_scores(reading, top_scores)
             order = score_choice_order(self_score=reading['self_score'], scores=scores, powers=reading['powers'])
             # Opponents out of the top 100 are estimated from rank 100
-            if order is None or RANKING_TOP not in self.top_scores:
+            if order is None or RANKING_TOP not in top_scores:
                 logger.info('Opponent scores unknown, attack by rank choice')
                 return self._exercise_rank_choice()
             logger.attr('Score_choice_order', order)
@@ -829,7 +849,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
                 continue
 
             logger.info(f'No opponent scored above self to defeat after {searched} refreshes')
-            if fight_after_search(in_sprint=self.run_type == 'sprint', remain=self.remain):
+            if fight_after_search(remain=self.remain):
                 logger.info(f'Attack by rank choice anyway, exercise remain {self.remain}, run {self.run_type}')
                 return self._exercise_rank_choice()
             logger.info(f'Keep exercise remain {self.remain} for later')
@@ -946,8 +966,11 @@ class Exercise(ExerciseCombat, ExerciseRanking):
                 break
 
             logger.hr(f'Exercise remain {self.remain}', level=1)
-            # Score choice and rank choice are tested on JP only, other servers keep OpponentChooseMode
-            if server.server == 'jp':
+            # Score choice and rank choice are tested on JP only, other servers keep OpponentChooseMode.
+            # A sprint chooses by rank, the ranking page is read for the bonus by score outside sprints only
+            if server.server == 'jp' and self.run_type == 'sprint':
+                success = self._exercise_rank_choice()
+            elif server.server == 'jp':
                 success = self._exercise_score_choice()
             else:
                 success = self._exercise_choose_mode()
@@ -1089,9 +1112,6 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         # Stay in Exercise until the sprint ends
         self.config.task_switched = false_func
         try:
-            # Read the ranking while waiting, not after the refresh point, when the fights should start at once
-            if server.server == 'jp' and self.top_scores is None:
-                self.top_scores = self.ranking_read_top()
             self._sprint_wait_refresh_point(point)
             self._sprint_wait_refresh()
             # Opponent refresh count resets at 00:00, which sat0 and sun0 have just passed
@@ -1196,8 +1216,6 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         by_score = bonus_threshold(reading['self_score']) is not None
         refresh = 0
         if by_score:
-            # Below captain the scores are not used, and reading them takes about 2.5 minutes
-            self.top_scores = self.ranking_read_top()
             self.opponent_change_count = self._get_opponent_change_count()
             logger.attr('Change_opponent_count', self.opponent_change_count)
             # Server time of JP is JST, as _period_from_date() takes
@@ -1209,7 +1227,8 @@ class Exercise(ExerciseCombat, ExerciseRanking):
 
         while 1:
             if by_score:
-                scores = self._opponent_scores(reading)
+                top_scores = self._ranking_scores([RANKING_TOP] + reading['ranks'])
+                scores = self._opponent_scores(reading, top_scores)
             else:
                 scores = [None, None, None, None]
             choice = patrol_choice(self_score=reading['self_score'], self_rank=reading['self_rank'],
@@ -1223,7 +1242,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
                 logger.info('No opponent to attack by rank rise')
                 return False
             logger.info('No opponent worth a bonus')
-            if refresh <= 0 or self.opponent_change_count >= 5 or RANKING_TOP not in self.top_scores:
+            if refresh <= 0 or self.opponent_change_count >= 5 or RANKING_TOP not in top_scores:
                 return False
             self._new_opponent()
             refresh -= 1
@@ -1271,7 +1290,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
 
     def run(self):
         self.page_reading = None
-        self.top_scores = None
+        self.top_scores = {}
         self.opponent_search_stop = False
         sprints = self._get_sprints()
         logger.attr('Exercise_sprints', sprints)

@@ -174,12 +174,9 @@ class TestSprintToday:
 
 
 class TestFightAfterSearch:
-    def test_a_sprint_fights_whoever_is_left(self):
-        assert fight_after_search(in_sprint=True, remain=1)
-
     def test_a_refresh_run_fights_what_would_overflow_at_the_next_refresh_point(self):
         # 10 at most, a refresh point adds 5
-        assert fight_after_search(in_sprint=False, remain=6)
+        assert fight_after_search(remain=6)
 
     def test_a_refresh_run_keeps_what_would_not_overflow(self):
-        assert not fight_after_search(in_sprint=False, remain=5)
+        assert not fight_after_search(remain=5)

@@ -2,8 +2,12 @@ import os
 
 import pytest
 
+import numpy as np
+
+import module.exercise.ranking as ranking_module
 from module.exercise.ranking import (
-    RANKING_DRAG, ExerciseRanking, opponent_score, ranking_merge, ranking_rows, ranking_score
+    RANKING_DRAG, RANKING_FIND_MAX, RANKING_ROW, ExerciseRanking, opponent_score, ranking_merge, ranking_position,
+    ranking_rows, ranking_score, ranking_target, ranking_thumb, ranking_thumb_position, ranking_thumb_top
 )
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
@@ -187,3 +191,166 @@ class TestRankingReadList:
         assert max(top_scores) == SCREENS[9][-1][0]
         assert len(drags) == 15
         assert 'Ranking list not moved by 5 drags after rank 33' in caplog.text
+
+
+class TestRankingThumb:
+    def test_the_thumb_is_found_by_its_yellow(self):
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        image[:, :] = (50, 53, 74)
+        image[141:187, 1206:1212] = (248, 207, 66)
+        assert ranking_thumb(image) == (141, 186)
+
+    def test_no_yellow_is_no_thumb(self):
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        image[:, :] = (50, 53, 74)
+        assert ranking_thumb(image) is None
+
+    @pytest.mark.parametrize('top, position', [
+        # Thumb top and first row after 10 drags on JP, 2026-12-21
+        (141, 1), (177, 11), (225, 23), (277, 37), (328, 50), (429, 76), (501, 95), (514, 98),
+    ])
+    def test_the_thumb_tells_the_position_within_1(self, top, position):
+        assert abs(ranking_thumb_position(top) - position) <= 1
+
+    def test_thumb_top_and_position_agree(self):
+        for position in range(1, 99):
+            assert ranking_thumb_position(ranking_thumb_top(position)) == position
+
+
+class TestRankingTarget:
+    def test_a_rank_is_read_on_the_second_row(self):
+        assert ranking_target(50) == 49
+
+    def test_medals_are_read_at_the_top(self):
+        assert ranking_target(3) == 1
+
+    def test_the_last_ranks_are_read_at_the_end_of_the_list(self):
+        assert ranking_target(100) == 98
+        assert ranking_target(99) == 98
+
+    def test_the_position_is_the_rank_of_the_first_row(self):
+        assert ranking_position([(0, 1300), (4, 1290), (5, 1289)]) == 3
+        assert ranking_position([(0, 1300), (0, 1299), (0, 1290)]) is None
+
+
+class FakeList:
+    """
+    The ranking list: 3 rows from a position, medals unread unless read at the top,
+    each thumb drag landing off by an error, or dropped.
+    """
+
+    def __init__(self, errors=()):
+        self.position = 1
+        self.errors = list(errors)
+        self.drags = []
+
+    def rows(self, top=False):
+        out = []
+        for index, rank in enumerate(range(self.position, min(self.position + 3, 101))):
+            if rank <= 3:
+                rank = index + 1 if top and self.position == 1 else 0
+            out.append((rank, 2000 - rank if rank else 2000 - self.position - index))
+        return out
+
+    def thumb(self):
+        top = ranking_thumb_top(self.position)
+        return top, top + 45
+
+    def move(self, kind, position):
+        error = self.errors.pop(0) if self.errors else 0
+        self.drags.append(kind)
+        if error == 'drop':
+            return
+        self.position = min(max(position + error, 1), 98)
+
+
+class TestRankingFind:
+    @staticmethod
+    def find(monkeypatch, rank, errors=(), position=1):
+        fake = FakeList(errors)
+        fake.position = position
+        ranking = ExerciseRanking.__new__(ExerciseRanking)
+        ranking.device = Device()
+        ranking.device.image = None
+        monkeypatch.setattr(ranking_module, 'ranking_thumb', lambda image: fake.thumb())
+        monkeypatch.setattr(ranking_module, 'ranking_rows', lambda image, top=False: fake.rows(top))
+        monkeypatch.setattr(ranking, '_ranking_thumb_drag', lambda thumb, target: fake.move('thumb', target))
+        monkeypatch.setattr(
+            ranking, '_ranking_drag', lambda vector: fake.move('row', fake.position - vector[1] // RANKING_ROW))
+        top_scores = {}
+        found = ranking._ranking_find(rank, top_scores)
+        return found, top_scores, fake.drags
+
+    def test_rank_100_takes_one_thumb_drag(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 100)
+        assert found
+        assert top_scores[100] == 1900
+        assert drags == ['thumb']
+
+    def test_a_medal_at_the_top_takes_no_drag(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 2)
+        assert found
+        assert top_scores == {1: 1999, 2: 1998, 3: 1997}
+        assert drags == []
+
+    def test_a_thumb_drag_off_by_a_few_rows_is_corrected_by_dragging_the_list(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 50, errors=[3])
+        assert found
+        assert drags == ['thumb', 'row']
+
+    def test_a_dropped_drag_is_dragged_again(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 50, errors=['drop'])
+        assert found
+        assert drags == ['thumb', 'thumb']
+
+    def test_the_drags_are_bounded(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 50, errors=['drop'] * 10)
+        assert not found
+        assert len(drags) == RANKING_FIND_MAX
+
+    def test_the_way_back_to_the_top_reads_the_medals(self, monkeypatch):
+        found, top_scores, drags = self.find(monkeypatch, 1, position=60)
+        assert found
+        assert top_scores[1] == 1999
+        assert drags == ['thumb']
+
+
+class TestRankingRead:
+    @staticmethod
+    def read(monkeypatch, ranks, found=True):
+        ranking = ExerciseRanking.__new__(ExerciseRanking)
+        ranking.device = Device()
+        calls = []
+
+        def find(rank, top_scores):
+            calls.append(rank)
+            if found:
+                top_scores[rank] = 2000 - rank
+                top_scores[rank + 1] = 1999 - rank
+            return found
+
+        monkeypatch.setattr(ranking, '_ranking_open', lambda: calls.append('open'))
+        monkeypatch.setattr(ranking, 'ui_back', lambda check_button: calls.append('back'))
+        monkeypatch.setattr(ranking, '_ranking_find', find)
+        monkeypatch.setattr(ranking, '_ranking_read_list', lambda: {rank: 2000 - rank for rank in range(1, 101)})
+        return ranking.ranking_read(ranks), calls
+
+    def test_ranks_are_read_in_order_once(self, monkeypatch):
+        top_scores, calls = self.read(monkeypatch, [100, 37, 0, 218, 37])
+        assert calls == ['open', 37, 100, 'back']
+        assert top_scores[37] == 1963
+        assert top_scores[100] == 1900
+
+    def test_a_rank_shown_on_the_way_is_not_looked_for(self, monkeypatch):
+        top_scores, calls = self.read(monkeypatch, [37, 38])
+        assert calls == ['open', 37, 'back']
+
+    def test_no_rank_in_the_top_100_opens_nothing(self, monkeypatch):
+        top_scores, calls = self.read(monkeypatch, [0, 218])
+        assert top_scores == {}
+        assert calls == []
+
+    def test_a_rank_not_found_falls_back_to_the_whole_top_100(self, monkeypatch):
+        top_scores, calls = self.read(monkeypatch, [37, 100], found=False)
+        assert calls == ['open', 37, 'back', 'open', 'back']
+        assert sorted(top_scores) == list(range(1, 101))
