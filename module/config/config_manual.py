@@ -12,8 +12,8 @@ class ManualConfig:
     Restart
     > MailStorage
     > OpsiCrossMonth
-    > Commission > Tactical > Research
     > Exercise
+    > Commission > Tactical > Research
     > Dorm > Meowfficer > Guild > Gacha
     > Reward
     > ShopFrequent > EventShop > ShopOnce > Shipyard > Freebies

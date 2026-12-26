@@ -679,10 +679,38 @@ Exercise:
   ExerciseStrategy:
     value: aggressive
     option: [ aggressive, fri18, sat0, sat12, sat18, sun0, sun12, sun18 ]
+    display: hide
+  RefreshDelay: 60
   LowHpThreshold: 0.4
   LowHpConfirmWait: 0.1
   OpponentRefreshValue: 0
   OpponentRefreshRecord: 2020-01-01 00:00:00
+  # Type stored, or config_update() resets a hidden value to its default at each load
+  BaselineRank:
+    value: ''
+    type: stored
+    display: hide
+  RunRecord:
+    value: 2020-01-01 00:00:00
+    type: stored
+    display: hide
+  OpportunisticRecord:
+    value: 2020-01-01 00:00:00
+    type: stored
+    display: hide
+ExerciseSprint:
+  Fri18: false
+  Sat0: false
+  Sat12: false
+  Sat18: false
+  Sun0: false
+  Sun12: false
+  Sun18: false
+  Patrol: false
+  OnePushConfig:
+    type: textarea
+    mode: yaml
+    value: 'provider: null'
 Sos:
   Chapter:
     value: 3

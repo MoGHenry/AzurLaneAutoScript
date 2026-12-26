@@ -1496,10 +1496,25 @@
       "OpponentChooseMode": "max_exp",
       "OpponentTrial": 1,
       "ExerciseStrategy": "aggressive",
+      "RefreshDelay": 60,
       "LowHpThreshold": 0.4,
       "LowHpConfirmWait": 0.1,
       "OpponentRefreshValue": 0,
-      "OpponentRefreshRecord": "2020-01-01 00:00:00"
+      "OpponentRefreshRecord": "2020-01-01 00:00:00",
+      "BaselineRank": null,
+      "RunRecord": "2020-01-01 00:00:00",
+      "OpportunisticRecord": "2020-01-01 00:00:00"
+    },
+    "ExerciseSprint": {
+      "Fri18": false,
+      "Sat0": false,
+      "Sat12": false,
+      "Sat18": false,
+      "Sun0": false,
+      "Sun12": false,
+      "Sun18": false,
+      "Patrol": false,
+      "OnePushConfig": "provider: null"
     },
     "Storage": {
       "Storage": {}

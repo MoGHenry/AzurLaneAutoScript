@@ -2397,6 +2397,10 @@
       "sun12": "sun12",
       "sun18": "sun18"
     },
+    "RefreshDelay": {
+      "name": "更新後の開始遅延（分）",
+      "help": "0 ~ 120。演習の更新からこの分数が過ぎてからゲームを再起動して戦う。更新直後に戦う相手を先に戦わせるため。0 なら更新直後に戦う"
+    },
     "LowHpThreshold": {
       "name": "Exercise.LowHpThreshold.name",
       "help": "Exercise.LowHpThreshold.help"
@@ -2412,6 +2416,60 @@
     "OpponentRefreshRecord": {
       "name": "Exercise.OpponentRefreshRecord.name",
       "help": "Exercise.OpponentRefreshRecord.help"
+    },
+    "BaselineRank": {
+      "name": "演習相手の基準順位",
+      "help": "自動更新される値。この 4 人の相手それぞれを最初に読んだ順位で、Alas が戦うか相手を更新すると読み直す"
+    },
+    "RunRecord": {
+      "name": "演習の前回実行時刻",
+      "help": "自動更新される値。前回の演習タスクが終わった時刻で、今回が巡回か更新後の実行かを判断する"
+    },
+    "OpportunisticRecord": {
+      "name": "前回の追加攻撃時刻",
+      "help": "自動更新される値。更新時刻の間に追加攻撃は 1 回まで"
+    }
+  },
+  "ExerciseSprint": {
+    "_info": {
+      "name": "演習スプリント",
+      "help": "チェックした更新の 15 分前から次の更新まで、回数をすべて使う。まず残しておいた回数、次に更新で増えた回数。1 つ以上チェックすると普段は 5 回残し、今期最後の 6 時間はすべて使う。何もチェックしなければ回数がある限り戦う。時間はサーバー時間"
+    },
+    "Fri18": {
+      "name": "金曜 18:00",
+      "help": ""
+    },
+    "Sat0": {
+      "name": "土曜 00:00",
+      "help": ""
+    },
+    "Sat12": {
+      "name": "土曜 12:00",
+      "help": ""
+    },
+    "Sat18": {
+      "name": "土曜 18:00",
+      "help": ""
+    },
+    "Sun0": {
+      "name": "日曜 00:00",
+      "help": ""
+    },
+    "Sun12": {
+      "name": "日曜 12:00",
+      "help": ""
+    },
+    "Sun18": {
+      "name": "日曜 18:00",
+      "help": ""
+    },
+    "Patrol": {
+      "name": "巡回",
+      "help": "03:00、06:00、09:00、15:00、21:00 に演習相手を確認する。スプリント中は巡回しない。残り回数が 5 回以上ならゲームを再起動して順位を読み、基準順位から 25% 以上上がって自分より上にいる相手がいれば、最も上がった相手と戦う。更新時刻の間に 1 回まで。日本サーバーのみ"
+    },
+    "OnePushConfig": {
+      "name": "スプリント通知の設定",
+      "help": "スプリントが終わるたびに、Onepush で要約を送信します：戦闘数、勝敗、スプリント前後の順位とランクスコア、ボーナス、今期の勝敗とボーナスの累計。未設定なら送信しません。日本サーバーのみ。設定方法は次のドキュメントを参照してください：\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
     }
   },
   "Sos": {
@@ -3082,6 +3140,9 @@
     },
     "Overview": {
       "Scheduler": "スケジューラー",
+      "Exercise": "今期の演習",
+      "ExerciseCount": "{win} 勝 {lose} 敗",
+      "ExerciseBonus": "今期の追加ポイント",
       "Log": "ログ",
       "Running": "実行中",
       "Pending": "隊列中",

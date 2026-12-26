@@ -48,6 +48,8 @@ class ExerciseCombat(HpDaemon, OpponentChoose, Combat):
         success = True
         end = False
         battle_status_detected = False  # Track if in post battle screen
+        # 'win', 'lose', or 'quit' for a low HP retreat. None if ended without end conditions detected
+        self.combat_result = None
         while 1:
             self.device.screenshot()
             # End
@@ -70,6 +72,7 @@ class ExerciseCombat(HpDaemon, OpponentChoose, Combat):
                     self.device.click(CLICK_SAFE_AREA)
                     success = True
                     end = True
+                    self.combat_result = 'win'
                     battle_status_detected = True
                     continue
                 if self.appear(BATTLE_STATUS_D, interval=1):
@@ -77,6 +80,7 @@ class ExerciseCombat(HpDaemon, OpponentChoose, Combat):
                     self.device.click(CLICK_SAFE_AREA)
                     success = True
                     end = True
+                    self.combat_result = 'lose'
                     battle_status_detected = True
                     logger.info("Exercise LOST")
                     continue
@@ -98,6 +102,7 @@ class ExerciseCombat(HpDaemon, OpponentChoose, Combat):
             if self.appear_then_click(OPTS_INFO_D, offset=(30, 30), interval=1):
                 success = True
                 end = True
+                self.combat_result = 'lose'
                 logger.info("Exercise LOST")
                 continue
             # Quit
@@ -105,6 +110,7 @@ class ExerciseCombat(HpDaemon, OpponentChoose, Combat):
                 pause_interval.reset()
                 success = False
                 end = True
+                self.combat_result = 'quit'
                 continue
             if self.handle_combat_quit_reconfirm():
                 pause_interval.reset()

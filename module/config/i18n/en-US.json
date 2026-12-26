@@ -2397,6 +2397,10 @@
       "sun12": "Keep 5 until Sunday 12pm",
       "sun18": "Keep 5 until Sunday 18pm"
     },
+    "RefreshDelay": {
+      "name": "Delay After Refresh (minutes)",
+      "help": "0 ~ 120. Restart the game and fight this many minutes after each exercise refresh, so opponents who fight at the refresh have done so first. 0 to fight at the refresh"
+    },
     "LowHpThreshold": {
       "name": "Low HP Threshold",
       "help": "0.0 ~ 1.0\nChecks the top HP bar"
@@ -2412,6 +2416,60 @@
     "OpponentRefreshRecord": {
       "name": "Last Refresh Record",
       "help": ""
+    },
+    "BaselineRank": {
+      "name": "Opponent baseline rank",
+      "help": "Updated automatically. Rank of each of the 4 opponents when first read, read again after Alas fights or refreshes opponents"
+    },
+    "RunRecord": {
+      "name": "Exercise last run",
+      "help": "Updated automatically. When the last Exercise run ended, to tell a patrol from the refresh run"
+    },
+    "OpportunisticRecord": {
+      "name": "Last opportunistic attack",
+      "help": "Updated automatically. At most 1 opportunistic attack between two refresh points"
+    }
+  },
+  "ExerciseSprint": {
+    "_info": {
+      "name": "Exercise Sprint",
+      "help": "From 15 minutes before a checked refresh until the next refresh, use every exercise: the ones kept first, then the ones the refresh adds. With at least one checked, keep 5 at other times, and use them all in the last 6 hours of the period. With none checked, use every exercise. Times are server time"
+    },
+    "Fri18": {
+      "name": "Fri 18:00",
+      "help": ""
+    },
+    "Sat0": {
+      "name": "Sat 00:00",
+      "help": ""
+    },
+    "Sat12": {
+      "name": "Sat 12:00",
+      "help": ""
+    },
+    "Sat18": {
+      "name": "Sat 18:00",
+      "help": ""
+    },
+    "Sun0": {
+      "name": "Sun 00:00",
+      "help": ""
+    },
+    "Sun12": {
+      "name": "Sun 12:00",
+      "help": ""
+    },
+    "Sun18": {
+      "name": "Sun 18:00",
+      "help": ""
+    },
+    "Patrol": {
+      "name": "Patrol",
+      "help": "Check exercise opponents at 03:00, 06:00, 09:00, 15:00 and 21:00, not in a sprint. With 5 or more exercises left, restart the game to read ranks, and if an opponent has risen 25% or more from its baseline rank and is above you, attack the one risen most, at most once between two refresh points. JP only"
+    },
+    "OnePushConfig": {
+      "name": "Sprint notify config",
+      "help": "After each sprint, send a summary through Onepush: fights, wins and losses, rank and score before and after the sprint, bonus score, and the wins, losses and bonus score of this period. Nothing is sent if not set. JP only. Configuration document:\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
     }
   },
   "Sos": {
@@ -3082,6 +3140,9 @@
     },
     "Overview": {
       "Scheduler": "Scheduler",
+      "Exercise": "Exercise",
+      "ExerciseCount": "{win} W {lose} L",
+      "ExerciseBonus": "Exercise bonus",
       "Log": "Log",
       "Running": "Running",
       "Pending": "Pending",
