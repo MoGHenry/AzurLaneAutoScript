@@ -4,6 +4,8 @@ import numpy as np
 
 from module.base.timer import Timer
 from module.base.utils import rgb2gray
+from module.campaign.assets import OCR_OIL_CHECK
+from module.campaign.campaign_status import CampaignStatus
 from module.exception import GameTooManyClickError
 from module.logger import logger
 from module.ocr.ocr import Duration
@@ -568,6 +570,25 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
 
         return True
 
+    def research_record_resource(self):
+        """
+        Read oil and coin at the top of page_research, for GUI to show.
+        They are at the same place as in page_campaign, so CampaignStatus reads them, and keeps them.
+
+        Returns:
+            bool: If read.
+
+        Pages:
+            in: page_research, or any page, which is skipped when oil and coin are not there
+        """
+        if not self.appear(OCR_OIL_CHECK, offset=(10, 2)):
+            return False
+
+        status = CampaignStatus(self.config, device=self.device)
+        status.get_oil()
+        status.get_coin()
+        return True
+
     def run(self):
         """
         Pages:
@@ -589,6 +610,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
         # Fill queue
         self.research_fill_queue()
         slot = self.get_queue_slot()
+        self.research_record_resource()
         # Scheduler
         if slot == 5:
             # Queue empty, can't start any research

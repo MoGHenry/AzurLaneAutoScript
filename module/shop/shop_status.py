@@ -1,4 +1,5 @@
 import module.config.server as server
+from module.config.resource_record import record_coin
 from module.ocr.ocr import Digit
 from module.shop.assets import *
 from module.ui.ui import UI
@@ -33,6 +34,7 @@ class ShopStatus(UI):
             in:
         """
         amount = OCR_SHOP_GOLD_COINS.ocr(self.device.image)
+        record_coin(self.config.config_name, amount)
         return amount
 
     def status_get_gems(self):
