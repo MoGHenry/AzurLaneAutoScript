@@ -142,6 +142,9 @@ OldRetire:
   RetireAmount:
     value: retire_all
     option: [ retire_all, retire_10 ]
+MailStorage:
+  Oil: 0
+  Coin: 0
 
 # ==================== Farm ====================
 

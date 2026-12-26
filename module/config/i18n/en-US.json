@@ -50,6 +50,10 @@
       "name": "Restart",
       "help": ""
     },
+    "MailStorage": {
+      "name": "Mail Storage Withdrawal",
+      "help": ""
+    },
     "Main": {
       "name": "Main",
       "help": ""
@@ -709,6 +713,20 @@
       "help": "",
       "retire_all": "Retire All",
       "retire_10": "Retire 10"
+    }
+  },
+  "MailStorage": {
+    "_info": {
+      "name": "Mail Storage Withdrawal",
+      "help": "Amount to take out of the mail storage, 0 to take none. The task disables itself when done and keeps the amounts"
+    },
+    "Oil": {
+      "name": "Withdraw Oil",
+      "help": ""
+    },
+    "Coin": {
+      "name": "Withdraw Coins",
+      "help": ""
     }
   },
   "Campaign": {
