@@ -3141,7 +3141,7 @@
     "Overview": {
       "Scheduler": "Scheduler",
       "Exercise": "Exercise",
-      "ExerciseCount": "{win} W {lose} L",
+      "ExerciseCount": "{win}/{quit}/{lose}",
       "ExerciseBonus": "Exercise bonus",
       "Log": "Log",
       "Running": "Running",

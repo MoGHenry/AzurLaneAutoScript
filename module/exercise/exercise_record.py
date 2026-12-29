@@ -273,14 +273,14 @@ def exercise_base(score, rank):
 def exercise_win_base(result, score_before, rank_before):
     """
     Args:
-        result (str): 'win', 'lose', or None if unknown
+        result (str): 'win', 'lose', 'quit' for a low HP retreat, or None if unknown
         score_before (int): None if unread
         rank_before (int): None if unread
 
     Returns:
-        int: Base score the fight got, 0 for a loss. None if result or title unknown, or score unread.
+        int: Base score the fight got, 0 for a loss or a retreat. None if result or title unknown, or score unread.
     """
-    if result == 'lose':
+    if result in ['lose', 'quit']:
         return 0
     elif result == 'win':
         if score_before is None:
@@ -292,10 +292,10 @@ def exercise_win_base(result, score_before, rank_before):
 
 def exercise_bonus(result, score_before, score_after, rank_before):
     """
-    A win scores base and bonus, bonus = score after - score before - base. A loss scores nothing.
+    A win scores base and bonus, bonus = score after - score before - base. A loss or a retreat scores nothing.
 
     Args:
-        result (str): 'win', 'lose', or None if unknown
+        result (str): 'win', 'lose', 'quit' for a low HP retreat, or None if unknown
         score_before (int): None if unread
         score_after (int): None if unread
         rank_before (int): None if unread
@@ -303,7 +303,7 @@ def exercise_bonus(result, score_before, score_after, rank_before):
     Returns:
         int: Bonus score, None if result or title unknown, or a score unread
     """
-    if result == 'lose':
+    if result in ['lose', 'quit']:
         return 0
     elif result == 'win':
         if score_before is None or score_after is None:
@@ -367,8 +367,26 @@ def read_exercise_rows(config_name, start=None, end=None):
         if end is not None and time >= end:
             continue
         row['time'] = time
+        row['result'] = exercise_row_result(row)
         out.append(row)
     return out
+
+
+def exercise_row_result(row):
+    """
+    A low HP retreat was recorded as 'lose' until 2026-12-29. Those retried have own rank and score after it empty,
+    as the game was not back on page_exercise, while a lost fight has them read.
+
+    Args:
+        row (dict): A row of exercise record, values in str
+
+    Returns:
+        str: 'win', 'lose', 'quit' for a low HP retreat, or '' if unknown
+    """
+    result = row.get('result')
+    if result == 'lose' and not row.get('self_rank_after') and not row.get('self_score_after'):
+        return 'quit'
+    return result
 
 
 def cell_int(value):
@@ -391,16 +409,20 @@ def summarize_exercise_rows(rows):
         rows (list[dict]): Rows of exercise record
 
     Returns:
-        dict: count, win, lose, base, bonus, and own rank and score before the first fight and after the last.
-            Count is wins and losses, a fight of unknown result is left out.
+        dict: count, win, lose, quit, base, bonus, and own rank and score before the first fight and after the last.
+            Count is wins and losses, the fights that use an exercise attempt.
+            A low HP retreat uses none, so it is in quit only. A fight of unknown result is left out.
             Base and bonus add 0 for a fight with them unread. Rank and score are None if unread or no fight.
     """
     summary = {
-        'count': 0, 'win': 0, 'lose': 0, 'base': 0, 'bonus': 0,
+        'count': 0, 'win': 0, 'lose': 0, 'quit': 0, 'base': 0, 'bonus': 0,
         'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
     }
     for row in rows:
         result = row.get('result')
+        if result == 'quit':
+            summary['quit'] += 1
+            continue
         if result not in ['win', 'lose']:
             continue
         summary['count'] += 1
@@ -438,7 +460,7 @@ def read_exercise_summary(config_name, start, end, run_type=None):
 # Types of exercise run that the period record splits, as `Exercise.run_type` sets
 PERIOD_TYPES = ['sprint', 'refresh', 'other', 'opportunistic']
 PERIOD_FIELDS = [
-    'period_start', 'count', 'win', 'lose', 'base', 'bonus',
+    'period_start', 'count', 'win', 'lose', 'quit', 'base', 'bonus',
     'sprint_count', 'sprint_bonus', 'refresh_count', 'refresh_bonus',
     'other_count', 'other_bonus', 'opportunistic_count', 'opportunistic_bonus',
 ]
@@ -476,6 +498,7 @@ def rebuild_exercise_period(config_name):
             'count': summary['count'],
             'win': summary['win'],
             'lose': summary['lose'],
+            'quit': summary['quit'],
             'base': summary['base'],
             'bonus': summary['bonus'],
         }
@@ -507,11 +530,11 @@ def read_period_count(config_name, now=None):
         now (datetime): Aware datetime. Defaults to now.
 
     Returns:
-        dict: Such as {'win': 12, 'lose': 3, 'bonus': 7}
+        dict: Such as {'win': 12, 'quit': 2, 'lose': 3, 'bonus': 7}
     """
     start, end = exercise_period(now)
     summary = read_exercise_summary(config_name, start, end)
-    return {'win': summary['win'], 'lose': summary['lose'], 'bonus': summary['bonus']}
+    return {'win': summary['win'], 'quit': summary['quit'], 'lose': summary['lose'], 'bonus': summary['bonus']}
 
 
 def sprint_push_text(config_name, sprint, sprint_summary, period_summary):
@@ -533,9 +556,10 @@ def sprint_push_text(config_name, sprint, sprint_summary, period_summary):
     period = period_summary
     title = f'{config_name} 演习冲刺'
     content = '\n'.join([
-        f'冲刺 {sprint}：打了 {fights["count"]} 场，胜 {fights["win"]} 负 {fights["lose"]}，额外积分 {fights["bonus"]}',
+        f'冲刺 {sprint}：打了 {fights["count"]} 场，胜 {fights["win"]} 撤 {fights["quit"]} 负 {fights["lose"]}，'
+        f'额外积分 {fights["bonus"]}',
         f'排名 {show(fights["self_rank_before"])} → {show(fights["self_rank_after"])}，'
         f'积分 {show(fights["self_score_before"])} → {show(fights["self_score_after"])}',
-        f'本期累计：胜 {period["win"]} 负 {period["lose"]}，额外积分 {period["bonus"]}',
+        f'本期累计：胜 {period["win"]} 撤 {period["quit"]} 负 {period["lose"]}，额外积分 {period["bonus"]}',
     ])
     return title, content

@@ -730,10 +730,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         if after is None:
             after = {'self_rank': 0, 'self_score': 0}
 
-        if result == 'quit':
-            # Low HP retreat counts as lose
-            result = 'lose'
-        elif result is None:
+        if result is None:
             # Combat ended without S or D rank detected. A win adds score, a loss takes none.
             if before['self_score'] > 0 and after['self_score'] > 0:
                 if after['self_score'] > before['self_score']:
@@ -1331,7 +1328,6 @@ class Exercise(ExerciseCombat, ExerciseRanking):
             sprint_period_end = (period_end + timedelta(seconds=30)).replace(second=0, microsecond=0)
             sprint_start, sprint_point, sprint_end = sprint_window(sprint_period_end, sprint)
             logger.attr('Exercise_sprint_point', sprint_point)
-            self._sprint_delay_restart(sprint_period_end, sprint)
 
         refreshed = self._exercise_to_preserve()
 
@@ -1339,6 +1335,9 @@ class Exercise(ExerciseCombat, ExerciseRanking):
             # A run restarted after the refresh point has read the exercise it adds already
             if now < sprint_point and not refreshed:
                 self._sprint_after_refresh(sprint_point)
+            # After the refresh point only: before it, the next day is more than 24 hours away,
+            # and config.limit_next_run() would set Restart to run at once
+            self._sprint_delay_restart(sprint_period_end, sprint)
             self._sprint_push(sprint, sprint_start, sprint_end)
 
         # self.equipment_take_off_when_finished()
