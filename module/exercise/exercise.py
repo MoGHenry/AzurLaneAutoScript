@@ -1331,7 +1331,6 @@ class Exercise(ExerciseCombat, ExerciseRanking):
             sprint_period_end = (period_end + timedelta(seconds=30)).replace(second=0, microsecond=0)
             sprint_start, sprint_point, sprint_end = sprint_window(sprint_period_end, sprint)
             logger.attr('Exercise_sprint_point', sprint_point)
-            self._sprint_delay_restart(sprint_period_end, sprint)
 
         refreshed = self._exercise_to_preserve()
 
@@ -1339,6 +1338,9 @@ class Exercise(ExerciseCombat, ExerciseRanking):
             # A run restarted after the refresh point has read the exercise it adds already
             if now < sprint_point and not refreshed:
                 self._sprint_after_refresh(sprint_point)
+            # After the refresh point only: before it, the next day is more than 24 hours away,
+            # and config.limit_next_run() would set Restart to run at once
+            self._sprint_delay_restart(sprint_period_end, sprint)
             self._sprint_push(sprint, sprint_start, sprint_end)
 
         # self.equipment_take_off_when_finished()
