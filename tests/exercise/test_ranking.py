@@ -6,8 +6,8 @@ import numpy as np
 
 import module.exercise.ranking as ranking_module
 from module.exercise.ranking import (
-    RANKING_DRAG, RANKING_FIND_MAX, RANKING_ROW, ExerciseRanking, opponent_score, ranking_merge, ranking_position,
-    ranking_rows, ranking_score, ranking_target, ranking_thumb, ranking_thumb_position, ranking_thumb_top
+    RANKING_DRAG, RANKING_FIND_MAX, RANKING_ROW, ExerciseRanking, opponent_score, ranking_fill_medals, ranking_merge,
+    ranking_position, ranking_rows, ranking_score, ranking_target, ranking_thumb, ranking_thumb_position, ranking_thumb_top
 )
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures')
@@ -233,6 +233,19 @@ class TestRankingTarget:
         assert ranking_position([(0, 1300), (0, 1299), (0, 1290)]) is None
 
 
+class TestRankingFillMedals:
+    def test_a_medal_above_rank_4_is_rank_3(self):
+        # Seen on JP, 2026-12-30: rank 4 was looked for 5 times on this screen
+        assert ranking_fill_medals([(0, 678), (4, 678), (5, 677)]) == [(3, 678), (4, 678), (5, 677)]
+
+    def test_two_medals_above_rank_4_are_ranks_2_and_3(self):
+        assert ranking_fill_medals([(0, 1239), (0, 1236), (4, 1234)]) == [(2, 1239), (3, 1236), (4, 1234)]
+
+    def test_a_rank_misread_below_the_medals_stays_unread(self):
+        assert ranking_fill_medals([(0, 1221), (49, 1221), (50, 1221)]) == [(0, 1221), (49, 1221), (50, 1221)]
+        assert ranking_fill_medals([(0, 1239), (0, 1236), (0, 1234)]) == [(0, 1239), (0, 1236), (0, 1234)]
+
+
 class FakeList:
     """
     The ranking list: 3 rows from a position, medals unread unless read at the top,
@@ -292,6 +305,13 @@ class TestRankingFind:
         assert found
         assert top_scores == {1: 1999, 2: 1998, 3: 1997}
         assert drags == []
+
+    @pytest.mark.parametrize('rank', [4, 5])
+    def test_a_rank_shown_with_medals_takes_one_drag(self, monkeypatch, rank):
+        found, top_scores, drags = self.find(monkeypatch, rank)
+        assert found
+        assert top_scores[rank] == 2000 - rank
+        assert len(drags) == 1
 
     def test_a_thumb_drag_off_by_a_few_rows_is_corrected_by_dragging_the_list(self, monkeypatch):
         found, top_scores, drags = self.find(monkeypatch, 50, errors=[3])
