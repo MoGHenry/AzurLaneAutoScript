@@ -50,6 +50,10 @@
       "name": "重启设置",
       "help": ""
     },
+    "MailStorage": {
+      "name": "邮箱物资提取",
+      "help": ""
+    },
     "Main": {
       "name": "主线图",
       "help": ""
@@ -70,10 +74,6 @@
       "name": "活动通用设置",
       "help": ""
     },
-    "Coalition": {
-      "name": "真理学院的转校生",
-      "help": ""
-    },
     "Event": {
       "name": "活动图",
       "help": ""
@@ -90,6 +90,10 @@
       "name": "深谷来信",
       "help": ""
     },
+    "Coalition": {
+      "name": "真理学院的转校生",
+      "help": ""
+    },
     "EventShop": {
       "name": "活动商店",
       "help": ""
@@ -97,10 +101,6 @@
     "WarArchives": {
       "name": "作战档案",
       "help": "由于作战档案缺少维护，开荒功能不一定能正常使用，如果发现Alas运行异常，请手动完成开荒后使用自律寻敌功能"
-    },
-    "CoalitionSp": {
-      "name": "真理学院的转校生每日SP",
-      "help": ""
     },
     "EventA": {
       "name": "活动每日A图",
@@ -124,6 +124,10 @@
     },
     "RaidDaily": {
       "name": "共斗活动每日",
+      "help": ""
+    },
+    "CoalitionSp": {
+      "name": "真理学院的转校生每日SP",
       "help": ""
     },
     "Commission": {
@@ -358,7 +362,7 @@
     },
     "Serial": {
       "name": "模拟器 Serial",
-      "help": "常见的模拟器 Serial 可以查询下方列表\n填 \"auto\" 自动检测模拟器，多个模拟器正在运行或使用不支持自动检测的模拟器时无法使用 \"auto\"，必须手动填写\n\n模拟器默认 Serial：\n- 蓝叠模拟器 127.0.0.1:5555\n- 蓝叠模拟器4 Hyper-v版，填\"bluestacks4-hyperv\"自动连接，多开填\"bluestacks4-hyperv-2\"以此类推\n- 蓝叠模拟器5 Hyper-v版，填\"bluestacks5-hyperv\"自动连接，多开填\"bluestacks5-hyperv-1\"以此类推\n- 夜神模拟器 127.0.0.1:62001\n- 夜神模拟器64位 127.0.0.1:59865\n- MuMu模拟器/MuMu模拟器X 127.0.0.1:7555\n- MuMu模拟器12 127.0.0.1:16384\n- 逍遥模拟器 127.0.0.1:21503\n- 雷电模拟器 emulator-5554 或 127.0.0.1:5555\n如果你使用了模拟器的多开功能，它们的 Serial 将不是默认的，可以在 console.bat 中执行 `adb devices` 查询，或根据模拟器官方的教程填写"
+      "help": "常见的模拟器 Serial 可以查询下方列表\n填 \"auto\" 自动检测模拟器，多个模拟器正在运行或使用不支持自动检测的模拟器时无法使用 \"auto\"，必须手动填写\n\n模拟器默认 Serial：\n- 蓝叠模拟器 127.0.0.1:5555\n- 蓝叠模拟器4 Hyper-v版，填\"bluestacks4-hyperv\"自动连接，多开填\"bluestacks4-hyperv-2\"以此类推\n- 蓝叠模拟器5 Hyper-v版，填\"bluestacks5-hyperv\"自动连接，多开填\"bluestacks5-hyperv-1\"以此类推\n- 夜神模拟器 127.0.0.1:62001\n- 夜神模拟器64位 127.0.0.1:59865\n- MuMu模拟器/MuMu模拟器X 127.0.0.1:7555\n- MuMu模拟器12 127.0.0.1:16384\n- TapTap模拟器 127.0.0.1:16416\n- 逍遥模拟器 127.0.0.1:21503\n- 雷电模拟器 emulator-5554 或 127.0.0.1:5555\n如果你使用了模拟器的多开功能，它们的 Serial 将不是默认的，可以在 console.bat 中执行 `adb devices` 查询，或根据模拟器官方的教程填写"
     },
     "PackageName": {
       "name": "游戏服务器",
@@ -384,83 +388,83 @@
       "com.yiwu.blhx.yx15": "国服 一五游戏渠道服 com.yiwu.blhx.yx15",
       "com.bilibili.blhx.m4399": "国服 4399渠道服 com.bilibili.blhx.m4399",
       "com.bilibili.blhx.bilibiliMove": "国服 迁移渠道服 com.bilibili.blhx.bilibiliMove",
-      "com.hkmanjuu.azurlane.gp.mc": "台服 com.hkmanjuu.azurlane.gp.mc"
+      "com.hkmanjuu.azurlane.gp.mc": "台服 MyCard渠道服 com.hkmanjuu.azurlane.gp.mc"
     },
     "ServerName": {
       "name": "游戏内服务器",
       "help": "选择游戏内所在的服务器以启用服务器状态检测\n当服务器维护或网络不可用时挂起直到恢复",
       "disabled": "不使用检测",
-      "cn_android-0": "[国服] 莱茵演习",
-      "cn_android-1": "[国服] 巴巴罗萨",
-      "cn_android-2": "[国服] 霸王行动",
-      "cn_android-3": "[国服] 冰山行动",
-      "cn_android-4": "[国服] 彩虹计划",
-      "cn_android-5": "[国服] 发电机计划",
-      "cn_android-6": "[国服] 瞭望台行动",
-      "cn_android-7": "[国服] 十字路口行动",
-      "cn_android-8": "[国服] 朱诺行动",
-      "cn_android-9": "[国服] 杜立特空袭",
-      "cn_android-10": "[国服] 地狱犬行动",
-      "cn_android-11": "[国服] 开罗宣言",
-      "cn_android-12": "[国服] 奥林匹克行动",
-      "cn_android-13": "[国服] 小王冠行动",
-      "cn_android-14": "[国服] 波茨坦公告",
-      "cn_android-15": "[国服] 白色方案",
-      "cn_android-16": "[国服] 瓦尔基里行动",
-      "cn_android-17": "[国服] 曼哈顿计划",
-      "cn_android-18": "[国服] 八月风暴",
-      "cn_android-19": "[国服] 秋季旅行",
-      "cn_android-20": "[国服] 水星行动",
-      "cn_android-21": "[国服] 莱茵河卫兵",
-      "cn_android-22": "[国服] 北极光计划",
-      "cn_android-23": "[国服] 长戟计划",
-      "cn_android-24": "[国服] 暴雨行动",
-      "cn_android-25": "[国服] 水仙行动",
-      "cn_android-26": "[国服] 冬月计划",
-      "cn_android-27": "[国服] 长弓计划",
-      "cn_android-28": "[国服] 裁决协议",
-      "cn_android-29": "[国服] 帷幕计划",
-      "cn_ios-0": "[国服] 夏威夷",
-      "cn_ios-1": "[国服] 珊瑚海",
-      "cn_ios-2": "[国服] 中途岛",
-      "cn_ios-3": "[国服] 铁底湾",
-      "cn_ios-4": "[国服] 所罗门",
-      "cn_ios-5": "[国服] 马里亚纳",
-      "cn_ios-6": "[国服] 莱特湾",
-      "cn_ios-7": "[国服] 硫磺岛",
-      "cn_ios-8": "[国服] 冲绳岛",
-      "cn_ios-9": "[国服] 阿留申群岛",
-      "cn_ios-10": "[国服] 马耳他",
-      "cn_channel-0": "[国服] 皇家巡游",
-      "cn_channel-1": "[国服] 大西洋宪章",
-      "cn_channel-2": "[国服] 十字军行动",
-      "cn_channel-3": "[国服] 龙骑兵行动",
-      "cn_channel-4": "[国服] 冥王星行动",
-      "cn_channel-5": "[国服] 群岛计划",
-      "en-0": "[EN] Avrora",
-      "en-1": "[EN] Lexington",
-      "en-2": "[EN] Sandy",
-      "en-3": "[EN] Washington",
-      "en-4": "[EN] Amagi",
-      "en-5": "[EN] Little Enterprise",
-      "jp-0": "[JP] ブレスト",
-      "jp-1": "[JP] 横須賀",
-      "jp-2": "[JP] 佐世保",
-      "jp-3": "[JP] 呉",
-      "jp-4": "[JP] 舞鶴",
-      "jp-5": "[JP] ルルイエ",
-      "jp-6": "[JP] サモア",
-      "jp-7": "[JP] 大湊",
-      "jp-8": "[JP] トラック",
-      "jp-9": "[JP] ラバウル",
-      "jp-10": "[JP] 鹿児島",
-      "jp-11": "[JP] マドラス",
-      "jp-12": "[JP] サンディエゴ",
-      "jp-13": "[JP] 竹敷",
-      "jp-14": "[JP] キール",
-      "jp-15": "[JP] 若松",
-      "jp-16": "[JP] オデッサ",
-      "jp-17": "[JP] スイートバン"
+      "cn_android-0": "[国服安卓] 莱茵演习",
+      "cn_android-1": "[国服安卓] 巴巴罗萨",
+      "cn_android-2": "[国服安卓] 霸王行动",
+      "cn_android-3": "[国服安卓] 冰山行动",
+      "cn_android-4": "[国服安卓] 彩虹计划",
+      "cn_android-5": "[国服安卓] 发电机计划",
+      "cn_android-6": "[国服安卓] 瞭望台行动",
+      "cn_android-7": "[国服安卓] 十字路口行动",
+      "cn_android-8": "[国服安卓] 朱诺行动",
+      "cn_android-9": "[国服安卓] 杜立特空袭",
+      "cn_android-10": "[国服安卓] 地狱犬行动",
+      "cn_android-11": "[国服安卓] 开罗宣言",
+      "cn_android-12": "[国服安卓] 奥林匹克行动",
+      "cn_android-13": "[国服安卓] 小王冠行动",
+      "cn_android-14": "[国服安卓] 波茨坦公告",
+      "cn_android-15": "[国服安卓] 白色方案",
+      "cn_android-16": "[国服安卓] 瓦尔基里行动",
+      "cn_android-17": "[国服安卓] 曼哈顿计划",
+      "cn_android-18": "[国服安卓] 八月风暴",
+      "cn_android-19": "[国服安卓] 秋季旅行",
+      "cn_android-20": "[国服安卓] 水星行动",
+      "cn_android-21": "[国服安卓] 莱茵河卫兵",
+      "cn_android-22": "[国服安卓] 北极光计划",
+      "cn_android-23": "[国服安卓] 长戟计划",
+      "cn_android-24": "[国服安卓] 暴雨行动",
+      "cn_android-25": "[国服安卓] 水仙行动",
+      "cn_android-26": "[国服安卓] 冬月计划",
+      "cn_android-27": "[国服安卓] 长弓计划",
+      "cn_android-28": "[国服安卓] 裁决协议",
+      "cn_android-29": "[国服安卓] 帷幕计划",
+      "cn_ios-0": "[国服iOS] 夏威夷",
+      "cn_ios-1": "[国服iOS] 珊瑚海",
+      "cn_ios-2": "[国服iOS] 中途岛",
+      "cn_ios-3": "[国服iOS] 铁底湾",
+      "cn_ios-4": "[国服iOS] 所罗门",
+      "cn_ios-5": "[国服iOS] 马里亚纳",
+      "cn_ios-6": "[国服iOS] 莱特湾",
+      "cn_ios-7": "[国服iOS] 硫磺岛",
+      "cn_ios-8": "[国服iOS] 冲绳岛",
+      "cn_ios-9": "[国服iOS] 阿留申群岛",
+      "cn_ios-10": "[国服iOS] 马耳他",
+      "cn_channel-0": "[国服渠道服] 皇家巡游",
+      "cn_channel-1": "[国服渠道服] 大西洋宪章",
+      "cn_channel-2": "[国服渠道服] 十字军行动",
+      "cn_channel-3": "[国服渠道服] 龙骑兵行动",
+      "cn_channel-4": "[国服渠道服] 冥王星行动",
+      "cn_channel-5": "[国服渠道服] 群岛计划",
+      "en-0": "[国际服] Avrora",
+      "en-1": "[国际服] Lexington",
+      "en-2": "[国际服] Sandy",
+      "en-3": "[国际服] Washington",
+      "en-4": "[国际服] Amagi",
+      "en-5": "[国际服] Little Enterprise",
+      "jp-0": "[日服] ブレスト",
+      "jp-1": "[日服] 横須賀",
+      "jp-2": "[日服] 佐世保",
+      "jp-3": "[日服] 呉",
+      "jp-4": "[日服] 舞鶴",
+      "jp-5": "[日服] ルルイエ",
+      "jp-6": "[日服] サモア",
+      "jp-7": "[日服] 大湊",
+      "jp-8": "[日服] トラック",
+      "jp-9": "[日服] ラバウル",
+      "jp-10": "[日服] 鹿児島",
+      "jp-11": "[日服] マドラス",
+      "jp-12": "[日服] サンディエゴ",
+      "jp-13": "[日服] 竹敷",
+      "jp-14": "[日服] キール",
+      "jp-15": "[日服] 若松",
+      "jp-16": "[日服] オデッサ",
+      "jp-17": "[日服] スイートバン"
     },
     "ScreenshotMethod": {
       "name": "模拟器截图方案",
@@ -711,6 +715,20 @@
       "retire_10": "退役10个"
     }
   },
+  "MailStorage": {
+    "_info": {
+      "name": "邮箱物资提取",
+      "help": "从邮箱貯蔵庫取出的数量，0 表示不取；取完自动关闭本任务，数量保留"
+    },
+    "Oil": {
+      "name": "提取石油",
+      "help": ""
+    },
+    "Coin": {
+      "name": "提取金币",
+      "help": ""
+    }
+  },
   "Campaign": {
     "_info": {
       "name": "关卡设置",
@@ -821,6 +839,7 @@
       "event_20261008_cn": "自选轻量复刻",
       "event_20261022_cn": "飓风与雾霭回廊",
       "event_20261203_cn": "自选轻量复刻",
+      "event_20261216_cn": "致我的主角",
       "raid_20200624": "复刻特别演习埃塞克斯级",
       "raid_20210708": "复刻穿越彼方的水线",
       "raid_20220127": "演习神秘事件调查",
@@ -1415,7 +1434,7 @@
     },
     "UnlockSSRShip": {
       "name": "解锁SSR舰船",
-      "help": ""
+      "help": "活动期间为每种未获得的SSR舰船预留PT，活动结束后优先各买一艘。\n解锁后仍可按过滤器继续购买同名舰船。默认的“全部”过滤器将 ShipSSR 排在最后。"
     },
     "BuyURShip": {
       "name": "购买X只UR舰船",
@@ -1432,7 +1451,7 @@
     },
     "CustomFilter": {
       "name": "自定义过滤器",
-      "help": "使用自定义过滤器需将“活动商店过滤器”设置为“自定义”，并阅读 https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/filter_string_cn"
+      "help": "将“活动商店过滤器”设为“自定义”后生效。\nEventItem 包括成品装备、装备外观、直兑限定指挥喵和特殊兵装。装备设计图使用 GearDesignPlan。科研蓝图按 PR 和 DR 筛选，不区分期数。\n旧过滤器中的 EquipUR 会替换为 EventItem，EquipSSR 会替换为 EventItem > GearDesignPlan。带期数的科研蓝图会合并为 PR 或 DR。重复项保留首次出现的位置。\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/filter_string_cn"
     }
   },
   "Commission": {
@@ -2205,7 +2224,8 @@
       "taihou": "大凤（鹩）",
       "aegir": "埃吉尔（埃格妮丝）",
       "nakhimov": "纳希莫夫海军上将",
-      "implacable": "怨仇"
+      "implacable": "怨仇",
+      "yorktown": "约克城"
     }
   },
   "Daily": {
@@ -2377,6 +2397,10 @@
       "sun12": "保留5次直到星期日12点",
       "sun18": "保留5次直到星期日18点"
     },
+    "RefreshDelay": {
+      "name": "刷新后推迟开打（分钟）",
+      "help": "0 ~ 120，演习刷新后过这么多分钟再重启游戏开打，让刷新时马上打的对手先打完；0 为刷新时马上打"
+    },
     "LowHpThreshold": {
       "name": "血量低于 X 后撤退",
       "help": "0.0 ~ 1.0，检测最上方的血条"
@@ -2392,6 +2416,60 @@
     "OpponentRefreshRecord": {
       "name": "演习对手刷新记录时间",
       "help": ""
+    },
+    "BaselineRank": {
+      "name": "演习对手基准排名",
+      "help": "自动更新的数值，这批 4 个对手每人第一次读到的排名，Alas 打完一场或换对手时重记"
+    },
+    "RunRecord": {
+      "name": "演习上次运行时间",
+      "help": "自动更新的数值，上次演习任务结束的时间，用来判断这次是巡查还是刷新那次"
+    },
+    "OpportunisticRecord": {
+      "name": "上次顺手攻击时间",
+      "help": "自动更新的数值，两个刷新点之间最多顺手攻击 1 次"
+    }
+  },
+  "ExerciseSprint": {
+    "_info": {
+      "name": "演习冲刺",
+      "help": "勾选的刷新点前 15 分钟起，到下一个刷新点为止，有次数就打，先打完存着的次数，再打刷新补的次数。勾了至少一个时，平时保留 5 次，本期最后 6 小时照样打完；一个都没勾时，有次数就打。时间为服务器时间"
+    },
+    "Fri18": {
+      "name": "周五 18:00",
+      "help": ""
+    },
+    "Sat0": {
+      "name": "周六 00:00",
+      "help": ""
+    },
+    "Sat12": {
+      "name": "周六 12:00",
+      "help": ""
+    },
+    "Sat18": {
+      "name": "周六 18:00",
+      "help": ""
+    },
+    "Sun0": {
+      "name": "周日 00:00",
+      "help": ""
+    },
+    "Sun12": {
+      "name": "周日 12:00",
+      "help": ""
+    },
+    "Sun18": {
+      "name": "周日 18:00",
+      "help": ""
+    },
+    "Patrol": {
+      "name": "巡查",
+      "help": "在 03:00、06:00、09:00、15:00、21:00 查看演习对手，冲刺时间里不巡查。剩余次数不少于 5 次时重启游戏读排名，有对手比基准排名上升 25% 以上并排到自己前面，就打上升最多的那个，两个刷新点之间最多 1 次。只在日服生效"
+    },
+    "OnePushConfig": {
+      "name": "冲刺推送设置",
+      "help": "每次冲刺打完，用 Onepush 推送一条摘要：这次打了几场、胜负、冲刺前后的排名和积分、额外积分，以及本期累计的胜负和额外积分。没填就不推送。只在日服推送。配置方法见文档：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
     }
   },
   "Sos": {
@@ -3034,7 +3112,8 @@
       "CheckUpdate": "检查更新",
       "ClickToUpdate": "进行更新",
       "RetryUpdate": "重试更新",
-      "CancelUpdate": "取消更新"
+      "CancelUpdate": "取消更新",
+      "Peek": "看屏"
     },
     "Toast": {
       "DisableTranslateMode": "点击这里关闭翻译模式",
@@ -3061,11 +3140,16 @@
     },
     "Overview": {
       "Scheduler": "调度器",
+      "Exercise": "本期演习",
+      "ExerciseCount": "{win} 胜 {lose} 负",
+      "ExerciseBonus": "本期额外积分",
       "Log": "日志",
       "Running": "运行中",
       "Pending": "队列中",
       "Waiting": "等待中",
-      "NoTask": "无任务"
+      "NoTask": "无任务",
+      "Oil": "石油",
+      "Coin": "金币"
     },
     "AddAlas": {
       "PopupTitle": "添加新配置",

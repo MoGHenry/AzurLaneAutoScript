@@ -50,6 +50,10 @@
       "name": "Restart",
       "help": ""
     },
+    "MailStorage": {
+      "name": "Mail Storage Withdrawal",
+      "help": ""
+    },
     "Main": {
       "name": "Main",
       "help": ""
@@ -70,10 +74,6 @@
       "name": "Event General",
       "help": ""
     },
-    "Coalition": {
-      "name": "The Transfer Student of Veritas Academy",
-      "help": ""
-    },
     "Event": {
       "name": "Event",
       "help": ""
@@ -90,6 +90,10 @@
       "name": "Valley Hospital",
       "help": ""
     },
+    "Coalition": {
+      "name": "The Transfer Student of Veritas Academy",
+      "help": ""
+    },
     "EventShop": {
       "name": "Event Shop",
       "help": ""
@@ -97,10 +101,6 @@
     "WarArchives": {
       "name": "War Archives",
       "help": "Due to the lack of maintenance of war archives, continuous clear may not work normally, if Alas runs abnormally, Please manually finish clearing and use auto search"
-    },
-    "CoalitionSp": {
-      "name": "The Transfer Student of Veritas Academy SP",
-      "help": ""
     },
     "EventA": {
       "name": "Event Daily A",
@@ -124,6 +124,10 @@
     },
     "RaidDaily": {
       "name": "Raid Daily",
+      "help": ""
+    },
+    "CoalitionSp": {
+      "name": "The Transfer Student of Veritas Academy SP",
       "help": ""
     },
     "Commission": {
@@ -358,7 +362,7 @@
     },
     "Serial": {
       "name": "Serial",
-      "help": "Common emulator Serial can be queried in the list below\nUse \"auto\" to auto-detect emulators, but if multiple emulators are running or use emulators that do not support auto-detect, \"auto\" cannot be used and serial must be filled in manually\nDefault serial for select emulators:\n- BlueStacks 127.0.0.1:5555\n- BlueStacks4 Hyper-V use \"bluestacks4-hyperv\", \"bluestacks4-hyperv-2\" for multi instance, and so on\n- BlueStacks5 Hyper-V use \"bluestacks5-hyperv\", \"bluestacks5-hyperv-1\" for multi instance, and so on\n- NoxPlayer 127.0.0.1:62001\n- NoxPlayer64bit 127.0.0.1:59865\n- MuMuPlayer/MuMuPlayer X 127.0.0.1:7555\n- MuMuPlayer12 127.0.0.1:16384\n- MemuPlayer 127.0.0.1:21503\n- LDPlayer emulator-5554 or 127.0.0.1:5555\nIf there are multiple emulator instances running, the default is reserved for one of them and the others will use different serials to avoid conflicts\nOpen console.bat and run `adb devices` to find them or follow the emulator's official tutorial"
+      "help": "Common emulator Serial can be queried in the list below\nUse \"auto\" to auto-detect emulators, but if multiple emulators are running or use emulators that do not support auto-detect, \"auto\" cannot be used and serial must be filled in manually\nDefault serial for select emulators:\n- BlueStacks 127.0.0.1:5555\n- BlueStacks4 Hyper-V use \"bluestacks4-hyperv\", \"bluestacks4-hyperv-2\" for multi instance, and so on\n- BlueStacks5 Hyper-V use \"bluestacks5-hyperv\", \"bluestacks5-hyperv-1\" for multi instance, and so on\n- NoxPlayer 127.0.0.1:62001\n- NoxPlayer64bit 127.0.0.1:59865\n- MuMuPlayer/MuMuPlayer X 127.0.0.1:7555\n- MuMuPlayer12 127.0.0.1:16384\n- TapTap Emulator 127.0.0.1:16416\n- MemuPlayer 127.0.0.1:21503\n- LDPlayer emulator-5554 or 127.0.0.1:5555\nIf there are multiple emulator instances running, the default is reserved for one of them and the others will use different serials to avoid conflicts\nOpen console.bat and run `adb devices` to find them or follow the emulator's official tutorial"
     },
     "PackageName": {
       "name": "Game Server",
@@ -368,75 +372,75 @@
       "com.YoStarEN.AzurLane": "EN",
       "com.YoStarJP.AzurLane": "JP",
       "com.hkmanjuu.azurlane.gp": "TW",
-      "com.bilibili.blhx.huawei": "CN com.bilibili.blhx.huawei",
-      "com.bilibili.blhx.honor": "CN com.bilibili.blhx.honor",
-      "com.bilibili.blhx.mi": "CN com.bilibili.blhx.mi",
-      "com.tencent.tmgp.bilibili.blhx": "CN com.tencent.tmgp.bilibili.blhx",
-      "com.bilibili.blhx.baidu": "CN com.bilibili.blhx.baidu",
-      "com.bilibili.blhx.qihoo": "CN com.bilibili.blhx.qihoo",
-      "com.bilibili.blhx.nearme.gamecenter": "CN com.bilibili.blhx.nearme.gamecenter",
-      "com.bilibili.blhx.vivo": "CN com.bilibili.blhx.vivo",
-      "com.bilibili.blhx.mz": "CN com.bilibili.blhx.mz",
-      "com.bilibili.blhx.dl": "CN com.bilibili.blhx.dl",
-      "com.bilibili.blhx.lenovo": "CN com.bilibili.blhx.lenovo",
-      "com.bilibili.blhx.uc": "CN com.bilibili.blhx.uc",
-      "com.bilibili.blhx.mzw": "CN com.bilibili.blhx.mzw",
-      "com.yiwu.blhx.yx15": "CN com.yiwu.blhx.yx15",
-      "com.bilibili.blhx.m4399": "CN com.bilibili.blhx.m4399",
-      "com.bilibili.blhx.bilibiliMove": "CN com.bilibili.blhx.bilibiliMove",
-      "com.hkmanjuu.azurlane.gp.mc": "TW com.hkmanjuu.azurlane.gp.mc"
+      "com.bilibili.blhx.huawei": "CN 华为渠道服 com.bilibili.blhx.huawei",
+      "com.bilibili.blhx.honor": "CN 荣耀渠道服 com.bilibili.blhx.honor",
+      "com.bilibili.blhx.mi": "CN 小米渠道服 com.bilibili.blhx.mi",
+      "com.tencent.tmgp.bilibili.blhx": "CN 腾讯应用宝渠道服 com.tencent.tmgp.bilibili.blhx",
+      "com.bilibili.blhx.baidu": "CN 百度渠道服 com.bilibili.blhx.baidu",
+      "com.bilibili.blhx.qihoo": "CN 360渠道服 com.bilibili.blhx.qihoo",
+      "com.bilibili.blhx.nearme.gamecenter": "CN oppo渠道服 com.bilibili.blhx.nearme.gamecenter",
+      "com.bilibili.blhx.vivo": "CN vivo渠道服 com.bilibili.blhx.vivo",
+      "com.bilibili.blhx.mz": "CN 魅族渠道服 com.bilibili.blhx.mz",
+      "com.bilibili.blhx.dl": "CN 当乐渠道服 com.bilibili.blhx.dl",
+      "com.bilibili.blhx.lenovo": "CN 联想渠道服 com.bilibili.blhx.lenovo",
+      "com.bilibili.blhx.uc": "CN UC九游渠道服 com.bilibili.blhx.uc",
+      "com.bilibili.blhx.mzw": "CN 拇指玩渠道服 com.bilibili.blhx.mzw",
+      "com.yiwu.blhx.yx15": "CN 一五游戏渠道服 com.yiwu.blhx.yx15",
+      "com.bilibili.blhx.m4399": "CN 4399渠道服 com.bilibili.blhx.m4399",
+      "com.bilibili.blhx.bilibiliMove": "CN 迁移渠道服 com.bilibili.blhx.bilibiliMove",
+      "com.hkmanjuu.azurlane.gp.mc": "TW MyCard渠道服 com.hkmanjuu.azurlane.gp.mc"
     },
     "ServerName": {
       "name": "Server in Game Client",
       "help": "Select the server where you are in the game to enable server status detection\nScript will hang up when server is being maintained or network is broken",
-      "disabled": "disabled",
-      "cn_android-0": "[国服] 莱茵演习",
-      "cn_android-1": "[国服] 巴巴罗萨",
-      "cn_android-2": "[国服] 霸王行动",
-      "cn_android-3": "[国服] 冰山行动",
-      "cn_android-4": "[国服] 彩虹计划",
-      "cn_android-5": "[国服] 发电机计划",
-      "cn_android-6": "[国服] 瞭望台行动",
-      "cn_android-7": "[国服] 十字路口行动",
-      "cn_android-8": "[国服] 朱诺行动",
-      "cn_android-9": "[国服] 杜立特空袭",
-      "cn_android-10": "[国服] 地狱犬行动",
-      "cn_android-11": "[国服] 开罗宣言",
-      "cn_android-12": "[国服] 奥林匹克行动",
-      "cn_android-13": "[国服] 小王冠行动",
-      "cn_android-14": "[国服] 波茨坦公告",
-      "cn_android-15": "[国服] 白色方案",
-      "cn_android-16": "[国服] 瓦尔基里行动",
-      "cn_android-17": "[国服] 曼哈顿计划",
-      "cn_android-18": "[国服] 八月风暴",
-      "cn_android-19": "[国服] 秋季旅行",
-      "cn_android-20": "[国服] 水星行动",
-      "cn_android-21": "[国服] 莱茵河卫兵",
-      "cn_android-22": "[国服] 北极光计划",
-      "cn_android-23": "[国服] 长戟计划",
-      "cn_android-24": "[国服] 暴雨行动",
-      "cn_android-25": "[国服] 水仙行动",
-      "cn_android-26": "[国服] 冬月计划",
-      "cn_android-27": "[国服] 长弓计划",
-      "cn_android-28": "[国服] 裁决协议",
-      "cn_android-29": "[国服] 帷幕计划",
-      "cn_ios-0": "[国服] 夏威夷",
-      "cn_ios-1": "[国服] 珊瑚海",
-      "cn_ios-2": "[国服] 中途岛",
-      "cn_ios-3": "[国服] 铁底湾",
-      "cn_ios-4": "[国服] 所罗门",
-      "cn_ios-5": "[国服] 马里亚纳",
-      "cn_ios-6": "[国服] 莱特湾",
-      "cn_ios-7": "[国服] 硫磺岛",
-      "cn_ios-8": "[国服] 冲绳岛",
-      "cn_ios-9": "[国服] 阿留申群岛",
-      "cn_ios-10": "[国服] 马耳他",
-      "cn_channel-0": "[国服] 皇家巡游",
-      "cn_channel-1": "[国服] 大西洋宪章",
-      "cn_channel-2": "[国服] 十字军行动",
-      "cn_channel-3": "[国服] 龙骑兵行动",
-      "cn_channel-4": "[国服] 冥王星行动",
-      "cn_channel-5": "[国服] 群岛计划",
+      "disabled": "Disabled",
+      "cn_android-0": "[CN Android] 莱茵演习",
+      "cn_android-1": "[CN Android] 巴巴罗萨",
+      "cn_android-2": "[CN Android] 霸王行动",
+      "cn_android-3": "[CN Android] 冰山行动",
+      "cn_android-4": "[CN Android] 彩虹计划",
+      "cn_android-5": "[CN Android] 发电机计划",
+      "cn_android-6": "[CN Android] 瞭望台行动",
+      "cn_android-7": "[CN Android] 十字路口行动",
+      "cn_android-8": "[CN Android] 朱诺行动",
+      "cn_android-9": "[CN Android] 杜立特空袭",
+      "cn_android-10": "[CN Android] 地狱犬行动",
+      "cn_android-11": "[CN Android] 开罗宣言",
+      "cn_android-12": "[CN Android] 奥林匹克行动",
+      "cn_android-13": "[CN Android] 小王冠行动",
+      "cn_android-14": "[CN Android] 波茨坦公告",
+      "cn_android-15": "[CN Android] 白色方案",
+      "cn_android-16": "[CN Android] 瓦尔基里行动",
+      "cn_android-17": "[CN Android] 曼哈顿计划",
+      "cn_android-18": "[CN Android] 八月风暴",
+      "cn_android-19": "[CN Android] 秋季旅行",
+      "cn_android-20": "[CN Android] 水星行动",
+      "cn_android-21": "[CN Android] 莱茵河卫兵",
+      "cn_android-22": "[CN Android] 北极光计划",
+      "cn_android-23": "[CN Android] 长戟计划",
+      "cn_android-24": "[CN Android] 暴雨行动",
+      "cn_android-25": "[CN Android] 水仙行动",
+      "cn_android-26": "[CN Android] 冬月计划",
+      "cn_android-27": "[CN Android] 长弓计划",
+      "cn_android-28": "[CN Android] 裁决协议",
+      "cn_android-29": "[CN Android] 帷幕计划",
+      "cn_ios-0": "[CN iOS] 夏威夷",
+      "cn_ios-1": "[CN iOS] 珊瑚海",
+      "cn_ios-2": "[CN iOS] 中途岛",
+      "cn_ios-3": "[CN iOS] 铁底湾",
+      "cn_ios-4": "[CN iOS] 所罗门",
+      "cn_ios-5": "[CN iOS] 马里亚纳",
+      "cn_ios-6": "[CN iOS] 莱特湾",
+      "cn_ios-7": "[CN iOS] 硫磺岛",
+      "cn_ios-8": "[CN iOS] 冲绳岛",
+      "cn_ios-9": "[CN iOS] 阿留申群岛",
+      "cn_ios-10": "[CN iOS] 马耳他",
+      "cn_channel-0": "[CN Channel] 皇家巡游",
+      "cn_channel-1": "[CN Channel] 大西洋宪章",
+      "cn_channel-2": "[CN Channel] 十字军行动",
+      "cn_channel-3": "[CN Channel] 龙骑兵行动",
+      "cn_channel-4": "[CN Channel] 冥王星行动",
+      "cn_channel-5": "[CN Channel] 群岛计划",
       "en-0": "[EN] Avrora",
       "en-1": "[EN] Lexington",
       "en-2": "[EN] Sandy",
@@ -711,6 +715,20 @@
       "retire_10": "Retire 10"
     }
   },
+  "MailStorage": {
+    "_info": {
+      "name": "Mail Storage Withdrawal",
+      "help": "Amount to take out of the mail storage, 0 to take none. The task disables itself when done and keeps the amounts"
+    },
+    "Oil": {
+      "name": "Withdraw Oil",
+      "help": ""
+    },
+    "Coin": {
+      "name": "Withdraw Coins",
+      "help": ""
+    }
+  },
   "Campaign": {
     "_info": {
       "name": "Level Settings",
@@ -821,6 +839,7 @@
       "event_20261008_cn": "Capsule Rerun",
       "event_20261022_cn": "Tempesta and the Corridor of Fog",
       "event_20261203_cn": "Capsule Rerun",
+      "event_20261216_cn": "To You My Hero",
       "raid_20200624": "Air Raid Drills with Essex Rerun",
       "raid_20210708": "Cross Wave rerun",
       "raid_20220127": "Mystery Investigation",
@@ -1415,7 +1434,7 @@
     },
     "UnlockSSRShip": {
       "name": "Unlock SSR Ship",
-      "help": ""
+      "help": "During the event, reserve PT for one copy of each SSR ship you haven't obtained. After the event, buy those copies before items in the filter.\nThe filter still applies to additional copies. The default \"All\" filter lists ShipSSR last."
     },
     "BuyURShip": {
       "name": "Buy X UR Ship(s)",
@@ -1432,7 +1451,7 @@
     },
     "CustomFilter": {
       "name": "Custom Filter",
-      "help": "To use your own filter, set \"Event Shop Filter\" to \"Custom\". All options have been defined at <https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/filter_string_en>"
+      "help": "Set \"Event Shop Filter\" to \"Custom\" to use this filter.\nEventItem includes finished gear, gear skins, limited Meowfficers sold directly and Augment Modules. Use GearDesignPlan for gear blueprints and PR or DR for research blueprints of any series.\nIn older filters, EquipUR becomes EventItem and EquipSSR becomes EventItem > GearDesignPlan. Series-specific blueprints become PR or DR. Only the first occurrence of each group is kept.\n<https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/filter_string_en>"
     }
   },
   "Commission": {
@@ -2205,7 +2224,8 @@
       "taihou": "Taihou",
       "aegir": "Ägir",
       "nakhimov": "Admiral Nakhimov",
-      "implacable": "Implacable"
+      "implacable": "Implacable",
+      "yorktown": "Yorktown"
     }
   },
   "Daily": {
@@ -2377,6 +2397,10 @@
       "sun12": "Keep 5 until Sunday 12pm",
       "sun18": "Keep 5 until Sunday 18pm"
     },
+    "RefreshDelay": {
+      "name": "Delay After Refresh (minutes)",
+      "help": "0 ~ 120. Restart the game and fight this many minutes after each exercise refresh, so opponents who fight at the refresh have done so first. 0 to fight at the refresh"
+    },
     "LowHpThreshold": {
       "name": "Low HP Threshold",
       "help": "0.0 ~ 1.0\nChecks the top HP bar"
@@ -2392,6 +2416,60 @@
     "OpponentRefreshRecord": {
       "name": "Last Refresh Record",
       "help": ""
+    },
+    "BaselineRank": {
+      "name": "Opponent baseline rank",
+      "help": "Updated automatically. Rank of each of the 4 opponents when first read, read again after Alas fights or refreshes opponents"
+    },
+    "RunRecord": {
+      "name": "Exercise last run",
+      "help": "Updated automatically. When the last Exercise run ended, to tell a patrol from the refresh run"
+    },
+    "OpportunisticRecord": {
+      "name": "Last opportunistic attack",
+      "help": "Updated automatically. At most 1 opportunistic attack between two refresh points"
+    }
+  },
+  "ExerciseSprint": {
+    "_info": {
+      "name": "Exercise Sprint",
+      "help": "From 15 minutes before a checked refresh until the next refresh, use every exercise: the ones kept first, then the ones the refresh adds. With at least one checked, keep 5 at other times, and use them all in the last 6 hours of the period. With none checked, use every exercise. Times are server time"
+    },
+    "Fri18": {
+      "name": "Fri 18:00",
+      "help": ""
+    },
+    "Sat0": {
+      "name": "Sat 00:00",
+      "help": ""
+    },
+    "Sat12": {
+      "name": "Sat 12:00",
+      "help": ""
+    },
+    "Sat18": {
+      "name": "Sat 18:00",
+      "help": ""
+    },
+    "Sun0": {
+      "name": "Sun 00:00",
+      "help": ""
+    },
+    "Sun12": {
+      "name": "Sun 12:00",
+      "help": ""
+    },
+    "Sun18": {
+      "name": "Sun 18:00",
+      "help": ""
+    },
+    "Patrol": {
+      "name": "Patrol",
+      "help": "Check exercise opponents at 03:00, 06:00, 09:00, 15:00 and 21:00, not in a sprint. With 5 or more exercises left, restart the game to read ranks, and if an opponent has risen 25% or more from its baseline rank and is above you, attack the one risen most, at most once between two refresh points. JP only"
+    },
+    "OnePushConfig": {
+      "name": "Sprint notify config",
+      "help": "After each sprint, send a summary through Onepush: fights, wins and losses, rank and score before and after the sprint, bonus score, and the wins, losses and bonus score of this period. Nothing is sent if not set. JP only. Configuration document:\nhttps://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
     }
   },
   "Sos": {
@@ -3034,7 +3112,8 @@
       "CheckUpdate": "Check update",
       "ClickToUpdate": "Click to update",
       "RetryUpdate": "Retry update",
-      "CancelUpdate": "Cancel update"
+      "CancelUpdate": "Cancel update",
+      "Peek": "Peek"
     },
     "Toast": {
       "DisableTranslateMode": "Click here to disable translate mode",
@@ -3061,11 +3140,16 @@
     },
     "Overview": {
       "Scheduler": "Scheduler",
+      "Exercise": "Exercise",
+      "ExerciseCount": "{win} W {lose} L",
+      "ExerciseBonus": "Exercise bonus",
       "Log": "Log",
       "Running": "Running",
       "Pending": "Pending",
       "Waiting": "Waiting",
-      "NoTask": "No Task"
+      "NoTask": "No Task",
+      "Oil": "Oil",
+      "Coin": "Coin"
     },
     "AddAlas": {
       "PopupTitle": "Add new config",

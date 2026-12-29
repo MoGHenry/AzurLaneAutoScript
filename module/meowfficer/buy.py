@@ -1,4 +1,5 @@
 from module.combat.assets import GET_ITEMS_1
+from module.config.resource_record import record_coin
 from module.logger import logger
 from module.meowfficer.assets import *
 from module.meowfficer.base import MeowfficerBase
@@ -41,6 +42,7 @@ class MeowfficerBuy(MeowfficerBase):
 
         logger.attr('Meowfficer_remain', remain)
         logger.attr('Meowfficer_coins', coins)
+        record_coin(self.config.config_name, coins)
 
         if total != BUY_MAX:
             logger.warning(f'Invalid meowfficer buy limit: {total}, revise to {BUY_MAX}')

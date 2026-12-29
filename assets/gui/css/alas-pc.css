@@ -21,9 +21,18 @@
 
 #pywebio-scope-schedulers {
     grid-auto-flow: row;
-    grid-template-rows: auto 7.75rem minmax(7.75rem, 13rem) minmax(7.75rem, 1fr);
+    grid-template-rows: auto 7.75rem minmax(7.75rem, 13rem) auto minmax(7.75rem, 1fr);
     height: 100%;
     overflow-y: auto;
+}
+
+/* Row 4 is the screen peek, it has no height while the peek is hidden */
+#pywebio-scope-peek {
+    grid-row: 4;
+}
+
+#pywebio-scope-waiting {
+    grid-row: 5;
 }
 
 #pywebio-scope-log-bar,

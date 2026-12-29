@@ -72,6 +72,10 @@ class GeneratedConfig:
     OldRetire_SSR = False
     OldRetire_RetireAmount = 'retire_all'  # retire_all, retire_10
 
+    # Group `MailStorage`
+    MailStorage_Oil = 0
+    MailStorage_Coin = 0
+
     # Group `Campaign`
     Campaign_Name = '12-4'
     Campaign_Event = 'campaign_main'  # campaign_main
@@ -189,7 +193,7 @@ class GeneratedConfig:
     EventShop_UnlockSSRShip = True
     EventShop_BuyURShip = 2  # 0, 1, 2
     EventShop_PresetFilter = 'all'  # all, custom
-    EventShop_CustomFilter = 'EquipUR > EquipSSR > Cube > GachaTicket\n> Array > Chip > CatT3 \n> Meta > SkinBox\n> Oil > Coin > Medal > ExpBookT1 > FoodT1\n> DR > PR\n> AugmentCore > AugmentEnhanceT2 > AugmentChangeT2 > AugmentChangeT1\n> CatT2 > CatT1 > PlateGeneralT3 > PlateT3 > BoxT4\n> ShipSSR'
+    EventShop_CustomFilter = 'EventItem > GearDesignPlan > Cube > GachaTicket\n> Array > Chip > CatT3\n> Meta > SkinBox\n> Oil > Coin > Medal > ExpBookT1 > BookT3 > FoodT1\n> DR > PR\n> AugmentCore > AugmentEnhanceT2 > AugmentChangeT2 > AugmentChangeT1\n> CatT2 > CatT1 > PlateGeneralT3 > PlateT3 > BoxT4\n> ShipSSR'
 
     # Group `Commission`
     Commission_PresetFilter = 'cube'  # cube, cube_24h, chip, chip_24h, oil, custom
@@ -349,7 +353,7 @@ class GeneratedConfig:
     PrivateQuarters_BuyRoses = True
     PrivateQuarters_BuyCake = False
     PrivateQuarters_TargetInteract = True
-    PrivateQuarters_TargetShip = 'anchorage'  # anchorage, noshiro, sirius, new_jersey, taihou, aegir, nakhimov, implacable
+    PrivateQuarters_TargetShip = 'anchorage'  # anchorage, noshiro, sirius, new_jersey, taihou, aegir, nakhimov, implacable, yorktown
 
     # Group `Daily`
     Daily_UseDailySkip = True
@@ -375,10 +379,25 @@ class GeneratedConfig:
     Exercise_OpponentChooseMode = 'max_exp'  # max_exp, easiest, leftmost, easiest_else_exp
     Exercise_OpponentTrial = 1
     Exercise_ExerciseStrategy = 'aggressive'  # aggressive, fri18, sat0, sat12, sat18, sun0, sun12, sun18
+    Exercise_RefreshDelay = 60
     Exercise_LowHpThreshold = 0.4
     Exercise_LowHpConfirmWait = 0.1
     Exercise_OpponentRefreshValue = 0
     Exercise_OpponentRefreshRecord = datetime.datetime(2020, 1, 1, 0, 0)
+    Exercise_BaselineRank = None
+    Exercise_RunRecord = datetime.datetime(2020, 1, 1, 0, 0)
+    Exercise_OpportunisticRecord = datetime.datetime(2020, 1, 1, 0, 0)
+
+    # Group `ExerciseSprint`
+    ExerciseSprint_Fri18 = False
+    ExerciseSprint_Sat0 = False
+    ExerciseSprint_Sat12 = False
+    ExerciseSprint_Sat18 = False
+    ExerciseSprint_Sun0 = False
+    ExerciseSprint_Sun12 = False
+    ExerciseSprint_Sun18 = False
+    ExerciseSprint_Patrol = False
+    ExerciseSprint_OnePushConfig = 'provider: null'
 
     # Group `Sos`
     Sos_Chapter = 3  # 3, 4, 5, 6, 7, 8, 9, 10

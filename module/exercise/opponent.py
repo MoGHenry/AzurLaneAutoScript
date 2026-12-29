@@ -9,6 +9,7 @@ from module.ui.assets import BACK_ARROW
 from module.ui.ui import UI
 
 OPPONENT = ButtonGrid(origin=(104, 77), delta=(244, 0), button_shape=(212, 304), grid_shape=(4, 1))
+POWER = ButtonGrid(origin=(222, 257), delta=(244, 30), button_shape=(72, 28), grid_shape=(4, 2), name='POWER')
 
 # Mode 'easiest' constants
 # MAX_LVL_SUM = Max Fleet Size (6) * Max Lvl (125)
@@ -65,8 +66,7 @@ class Opponent:
         Returns:
             list[int]: Fleet power, such as [14848, 13477].
         """
-        grids = ButtonGrid(origin=(222, 257), delta=(244, 30), button_shape=(72, 28), grid_shape=(4, 2), name='POWER')
-        power = [grids[self.index, 0], grids[self.index, 1]]
+        power = [POWER[self.index, 0], POWER[self.index, 1]]
 
         power = Digit(power, name='POWER', letter=(255, 223, 57), threshold=128)
         result = power.ocr(image)

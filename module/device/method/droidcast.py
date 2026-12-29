@@ -1,3 +1,4 @@
+import os
 import time
 import typing as t
 from functools import wraps
@@ -107,7 +108,13 @@ class DroidCast(Uiautomator2):
     def droidcast_session(self):
         session = requests.Session()
         session.trust_env = False  # Ignore proxy
-        self._droidcast_port = self.adb_forward('tcp:53516')
+        if os.environ.get('ALAS_ON_DEVICE'):
+            # Alas runs on the device itself, such as in a chroot on a cloud phone, sharing its network:
+            # DroidCast listens on this loopback, so skip the adb forward, which would carry each frame
+            # out through adbd and back.
+            self._droidcast_port = 53516
+        else:
+            self._droidcast_port = self.adb_forward('tcp:53516')
         return session
 
     """

@@ -20,6 +20,7 @@ Button:
   ClickToUpdate:
   RetryUpdate:
   CancelUpdate:
+  Peek:
 
 Toast:
   DisableTranslateMode:
@@ -46,11 +47,17 @@ MenuDevelop:
 
 Overview:
   Scheduler:
+  # Away from Oil and Coin, which add/mail-storage-48 adds too, so the deploy rebuild merges both
+  Exercise:
+  ExerciseCount:
+  ExerciseBonus:
   Log:
   Running:
   Pending:
   Waiting:
   NoTask:
+  Oil:
+  Coin:
 
 AddAlas:
   PopupTitle:
