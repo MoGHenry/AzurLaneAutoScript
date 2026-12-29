@@ -127,6 +127,28 @@ def ranking_position(rows):
     return None
 
 
+def ranking_fill_medals(rows):
+    """
+    Ranks 1 to 3 are medals and read as 0. Next to a rank of digits, their place tells them,
+    such as rank 3 above rank 4.
+
+    Args:
+        rows (list[tuple[int, int]]): See ranking_rows()
+
+    Returns:
+        list[tuple[int, int]]: Rows with medals filled, other ranks unread stay 0
+    """
+    position = ranking_position(rows)
+    if position is None:
+        return rows
+    out = []
+    for index, (rank, score) in enumerate(rows):
+        if rank == 0 and 1 <= position + index <= RANKING_MEDALS:
+            rank = position + index
+        out.append((rank, score))
+    return out
+
+
 def ranking_thumb(image):
     """
     Args:
@@ -362,7 +384,7 @@ class ExerciseRanking(UI):
             if thumb is None:
                 logger.warning('Ranking scrollbar thumb not found')
                 return False
-            rows = ranking_rows(image)
+            rows = ranking_fill_medals(ranking_rows(image))
             position = ranking_position(rows)
             if rows and position is None and ranking_thumb_position(thumb[0]) <= 2:
                 # Ranks 1 to 3 are medals, read by place at the top of the list, where no rank is digits.
