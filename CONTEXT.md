@@ -20,13 +20,13 @@ The Alas Henry runs day to day since 2026-12-04: inside the cloud phone itself, 
 _Avoid_: 云 Alas, which is kept for it once the hosted Alas is gone
 
 **Deploy branch**:
-The fork branch `deploy`, which the self-hosted Alas updates from: `upstream/master` with Henry's open upstream PRs and the branches on the fork-only list merged in, rebuilt daily. A PR closed unmerged stays until Henry keeps or drops it (ADR-0001).
+The fork branch `deploy`, which the self-hosted Alas updates from: `agents` without the agent config, and with upstream's tests. `scripts/rebuild-deploy.sh` commits it daily, after merging into `agents` what is new on `upstream/master`, in Henry's open upstream PRs and on the fork-only list's branches (ADR-0002).
 
 **Keep list** (保留清单):
-The upstream PRs closed unmerged that the deploy branch still carries, one number a line, in a local file never committed. A PR goes on it when upstream closes it; it leaves when Henry drops it.
+The upstream PRs closed unmerged that Henry has been told of, one number a line, in a local file never committed. It only stops a second message: the PR's change stays on `agents` and `deploy` until it is reverted on `agents`.
 
 **Fork-only list** (自用分支清单):
-The fork branches that the deploy branch also merges, one name a line, in a local file that is never committed. Each branch holds a temporary change Henry wants only for himself and never offers upstream, such as one for a selectable rerun. A branch leaves the list when its cleanup issue is done.
+The fork branches whose new commits the daily run also merges into `agents`, one name a line, in a local file that is never committed. They date from before 2026-12-29, when such work began to be done on `agents` itself. Taking a branch off the list stops new commits only.
 
 **Selectable rerun** (自选复刻):
 A rerun the player chooses from several past events on the game's rerun-select page (`RERUN_SELECT_CHECK`). Once chosen, it is entered like a live event and its stages come from the original event's `campaign/event_*` folder. Upstream only dismisses the page and does not support entering the rerun.
@@ -78,22 +78,22 @@ One run of `scripts/smoke-ingame.sh`: connect, time screenshots, recognise the p
 
 ## Deploy branch
 
-`scripts/rebuild-deploy.sh` rebuilds `deploy` from the shared checkout; its header says how it decides. A systemd user timer runs it at 17:00, or at the next boot when the desktop was off then; `scripts/install-deploy-timer.sh` installs it, once per machine.
+`scripts/rebuild-deploy.sh` brings `agents` level with `deploy` and upstream, then makes `deploy` from `agents`; its header says how. A systemd user timer runs it from the shared checkout at 17:00, or at the next boot when the desktop was off then; `scripts/install-deploy-timer.sh` installs it, once per machine.
 
-- **Rebuild now**, say for a PR just opened: `systemctl --user start alas-deploy-rebuild.service`, then `journalctl --user -u alas-deploy-rebuild.service -n 50` for what it did.
-- **Drop a kept PR** when Henry says so: delete its line from `.claude/deploy-keep.local.txt` in the shared checkout, and rebuild. Keeping it needs nothing.
-- **Add a fork-only branch**: push the branch to the fork, from `upstream/master`, or from the fork-only branch whose code it uses ("Fork-only branches"), write its name on a line of `.claude/deploy-fork-only.local.txt` in the shared checkout, below any branch it comes from, and rebuild. **Drop it**: delete the line, and rebuild. A listed branch the fork lacks fails the rebuild. Either way, its entry in "Fork-only branches" changes in the same turn.
-- A conflict gives up the whole rebuild and leaves `deploy` as it was; WeChat names the PR or the fork branch. Fix it on that branch, merging `upstream/master` in and regenerating what it generates, then rebuild.
+- **Deploy now**, say for work just finished on `agents`, or to bring `agents` level before starting: `systemctl --user start alas-deploy-rebuild.service`, then `journalctl --user -u alas-deploy-rebuild.service -n 50` for what it did. It fast-forwards the shared checkout too.
+- **Never merge `agents` into `deploy` by hand**: that puts the agent config on `deploy`, and ties the branches so that a later merge back would delete it from `agents` (ADR-0002). The script stops before such a deletion.
+- **Take something out**: revert its commit or merge on `agents` (`git revert -m 1 <merge>`), drop its line from `.claude/deploy-fork-only.local.txt` if it has one, and run the script. A reverted PR that is still open comes back only with its new commits.
+- A conflict gives up the whole run and leaves both branches as they were; WeChat names the PR or the branch. Make that merge on `agents` by hand, regenerating what is generated, push it, and run the script again.
 
 Notifications go through `scripts/notify.sh`, to WeChat by Server酱: its SendKey is in `.claude/notify.local.env`, untracked, and each message is also logged to `~/.local/state/alas-fork/notify.log`.
 
 ## Fork-only branches
 
-What the branches on the fork-only list give the Phone Alas beyond upstream. A worktree cut from `upstream/master` holds none of it, so read this before a spec, a ticket or a new branch: when the work reads, extends or sits beside something here, the issue names that branch, and the new branch is cut from it, as `add/mail-storage-48` is cut from `add/gui-screen-peek-42`.
+What the fork gives the Phone Alas beyond upstream, by the branch each came from. `agents` holds all of it, and a worktree cut from `upstream/master` none, so read this before a spec, a ticket or a new branch. New work for the Phone Alas alone is cut from `agents` and merged back there (`docs/agents/sessions.md`, "Branches"), not from these branches; where an entry below says a branch is on the list, or to fix something on it first, that is how it was before 2026-12-29.
 
-Look these up rather than copy them here, since they change with each rebuild:
+Look these up rather than copy them here, since they change with each run:
 
-- What `deploy` carries now: the keep list and the fork-only list, in the order the rebuild merges them, then `git log --oneline upstream/master..origin/deploy`; the rebuild's last run in `journalctl --user -u alas-deploy-rebuild.service -n 50`.
+- What `deploy` carries now: `git diff --stat upstream/master origin/deploy`, and `git log --oneline --first-parent upstream/master..origin/agents` for the merges; the script's last run in `journalctl --user -u alas-deploy-rebuild.service -n 50`.
 - A branch's files: `git diff --stat upstream/master...origin/<branch>`; one of them: `git show origin/<branch>:<path>`. Its decisions and test results: its issue's comments.
 
 Each entry holds what the diff does not say: what other work can use, what the branch comes from, and the lessons its sessions paid for. A session that adds a branch, gives one something other work can use, learns a lesson on one, or drops one, rewrites its entry in the same turn, committed on `agents` (`docs/agents/sessions.md`, "Agent config changes").
@@ -161,7 +161,7 @@ The container `alas-selfhost`, from `selfhost/compose.yaml`, runs the `alas:py37
 - **GUI**: `http://127.0.0.1:22267` on this desktop only. Its password is in `.claude/selfhost.local.env` in the shared checkout, untracked: Henry's own, `ALAS_PASSWORD_HENRY`, or else the generated `ALAS_PASSWORD`.
 - **From outside**: `https://alas.moghenry.com`, through the Cloudflare named tunnel `alas-selfhost`, which the container `alas-tunnel` runs: the compose file's `tunnel` profile, which the install script starts when `.claude/selfhost.local.env` holds the tunnel's `TUNNEL_TOKEN`. The tunnel is managed in Cloudflare, not in this repo: its route, `alas.moghenry.com` to `http://alas:22267`, and the hostname's DNS record are set there. In front of it is the Cloudflare Access application `alas-selfhost`: only Henry's email gets in, by a one-time code mailed to it, for 24 hours.
 - **The tunnel's state**: `docker ps --filter name=alas-tunnel`, and `docker logs alas-tunnel 2>&1 | grep 'Registered tunnel connection'`, one line per connection to Cloudflare; in the Cloudflare dashboard, Networking → Tunnels shows `alas-selfhost` as healthy, and Zero Trust → Access → Applications holds its login. From anywhere, `curl -sI https://alas.moghenry.com` answers a redirect to the Access login, never the GUI itself. A leaked token is replaced with **Rotate token** on the tunnel's page; the new one goes in the env file, and the install script runs again.
-- **Updates**: Alas checks `deploy` every 5 minutes and restarts onto it at 17:30 desktop time, after the 17:00 rebuild. It resets hard onto the force-pushed branch; a rebuild that only drops commits, with no new ones, looks like no update to it until the next one.
+- **Updates**: Alas checks `deploy` every 5 minutes and restarts onto it at 17:30 desktop time, after the 17:00 rebuild. It resets hard onto the branch.
 - **The instance** `alas`, `config/alas.json`, is the hosted Alas's config, exported on 2026-12-03 and copied in as it was, but for two settings: `Emulator.Serial`, the cloud phone's adb address over the public link, and `Emulator.ScreenshotMethod`, `uiautomator2` (see "Gotchas"). The GUI starts it whenever the container starts, after a boot too: `deploy.yaml`'s `Run: '["alas"]'`, which the install script writes, and which the GUI reads when it starts and when it restarts itself after an update. Alas's own OnePush, `Error.OnePushConfig`, is set to Server酱 Turbo with the same SendKey as `scripts/notify.sh`. It sends a message titled `Alas <alas> crashed` when Alas stops on an error: an unknown game page, a `ScriptError`, a request for human takeover, an unexpected exception, or a task failing 3 times in a row. An error Alas recovers from by restarting the game sends nothing.
 - **The device**: the cloud phone's adb serial goes in the Alas instance's `Emulator.Serial` setting, in `~/alas-selfhost/config/<instance>.json`, which upstream's `.gitignore` keeps out of the checkout's git, as it does `config/deploy.yaml` and its password. The container runs its own adb, from this desktop's IP.
 - **Smoke test on it**, its Alas idle (`scripts/selfhost.sh status`) and the hosted Alas stopped: `docker exec -i alas-selfhost bash -c 'adb connect "$0" >/dev/null && python - "$0" uiautomator2 5' <serial> <scripts/smoke_ingame.py`, then `docker exec alas-selfhost rm config/smoke.json`, or the GUI lists `smoke` as an instance.
@@ -189,7 +189,7 @@ The hosted and the self-hosted Alas never run at once: two fight over the game. 
 
 ## pytest
 
-`agents` carries no tests: Henry dropped upstream's suite (mostly the island) on 2026-12-03, keeping only `tests/conftest.py`, which loads the screenshot harness (`module/testing/screenshot.py`, `@image(...)`). A session writes and runs only the tests its own change needs, in the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile` (`docker build -t alas:py37 -f deploy/docker/Dockerfile .`), from the worktree's top:
+`agents` carries none of upstream's tests: Henry dropped that suite (mostly the island) on 2026-12-03. It holds the fork's own tests, and `tests/conftest.py`, which loads the screenshot harness (`module/testing/screenshot.py`, `@image(...)`). A session writes and runs only the tests its own change needs, in the `alas:py37` image, built from upstream's `deploy/docker/Dockerfile` (`docker build -t alas:py37 -f deploy/docker/Dockerfile .`), from the worktree's top:
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript alas:py37 \
@@ -198,7 +198,7 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript alas:py37 \
 
 - Work branches start from `upstream/master`, which still has the full suite: name the test file, never the bare `pytest`.
 - How a test goes with a PR to upstream is settled with Henry when that PR comes.
-- Merging `upstream/master` into `agents` brings upstream's new and changed tests back, as modify/delete conflicts or new files: delete them again.
+- Merging `upstream/master` into `agents` brings upstream's new and changed tests back, as modify/delete conflicts or new files: `scripts/rebuild-deploy.sh` leaves them out itself; in a merge by hand, delete them again.
 - `@image(...)` tests read golden screenshots from `collection/`, gitignored and unshared, and fail with `ScreenshotNotFound` without them. A smoke test's `log/smoke_last.png` is a ready one.
 - Upstream runs no CI.
 - A screenshot test for one server sets `server.server` first, then calls `resource_release()` on each `Button` it matches, before and after: a `Button` keeps the file and area of the server it was first read on, and modules read some at import. A `Digit` takes the OCR model of the server it is built under, so build one inside the method that reads, as `_get_oil` does.

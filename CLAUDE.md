@@ -1,4 +1,4 @@
-This checkout is Henry's fork of AzurLaneAutoScript (Alas), `MoGHenry/AzurLaneAutoScript`. Its work goes upstream as pull requests to `LmeSzinc/AzurLaneAutoScript`. This file and the rest of the agent config live only on the fork's `agents` branch, which the shared checkout stays on; work branches start from `upstream/master` and carry none of it (`docs/agents/sessions.md`, "Branches").
+This checkout is Henry's fork of AzurLaneAutoScript (Alas), `MoGHenry/AzurLaneAutoScript`. Its work goes upstream as pull requests to `LmeSzinc/AzurLaneAutoScript`. This file and the rest of the agent config live only on the fork's `agents` branch, which the shared checkout stays on. A change for Henry's own Alas is made on `agents`, brought level with `deploy` and upstream first, and goes from there to `deploy` through `scripts/rebuild-deploy.sh`, never by a merge by hand; branches for an upstream PR start from upstream's and carry none of the agent config (`docs/agents/sessions.md`, "Branches").
 
 End every reply with the Agent Skills used, including any whose SKILL.md you followed, one sentence of purpose each; if none, say so.
 

@@ -7,10 +7,18 @@ How a session works on an issue: which one, taking it, its worktree, branch and 
 | Branch | Where | Holds | Changes by |
 | --- | --- | --- | --- |
 | `master` | fork | a mirror of upstream's `master` | Henry, with `gh repo sync MoGHenry/AzurLaneAutoScript`; the guardrail hook refuses a push to it |
-| `agents` | fork | upstream's `master` plus this fork's agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `selfhost/`, `docs/agents/`, `docs/coding-standards/`, `skills-lock.json`, `CONTEXT.md`, and later `docs/adr/` | commits pushed straight to it |
+| `agents` | fork | everything of this fork: upstream's `master`, the fork's own changes to Alas and Henry's open upstream PRs, and the agent config: `CLAUDE.md`, `.claude/`, `.githooks/`, `scripts/`, `selfhost/`, `docs/agents/`, `docs/coding-standards/`, `docs/adr/`, `skills-lock.json`, `CONTEXT.md` | finished work, pushed or merged straight to it; `scripts/rebuild-deploy.sh` daily |
+| `deploy` | fork | `agents` without the agent config, with upstream's tests: what the Phone Alas runs | `scripts/rebuild-deploy.sh` alone |
 | `<type>/<slug>-<n>` | fork, then a PR to upstream | one issue's change, from upstream's base branch for it, with none of the agent config | the session that took the issue |
 
-The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` takes upstream in with `git fetch upstream && git merge upstream/master`, never a rebase, since it is pushed.
+The shared checkout stays on `agents`: a session loads `CLAUDE.md`, the skills and the guardrail hook from it. `agents` is never rebased, since it is pushed.
+
+A change for the Phone Alas goes this way (Henry, 2026-12-29; ADR-0002):
+
+1. Bring `agents` level with `deploy` and upstream: run the script (`CONTEXT.md`, "Deploy branch", "Deploy now").
+2. Work on `agents`: a small change straight on it; a longer one on a branch cut from it, since whatever is pushed to `agents` goes to Henry's account at the next run.
+3. Once it is finished and tested, push it to `agents`, or merge its branch there and push.
+4. Run the script again, or leave it to the 17:00 run: it puts `agents` on `deploy`, without the agent config. Never merge `agents` into `deploy` by hand.
 
 ## Which issue
 
@@ -44,9 +52,9 @@ git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> upstream/<bas
 
 `<checkout>` is the shared checkout's top directory, the parent of the `.git` that `git rev-parse --path-format=absolute --git-common-dir` prints from any worktree. EnterWorktree enters a path under `<checkout>/.claude/worktrees/` without a prompt, so the worktree goes there; `.git/info/exclude` keeps it out of `git status` (`CLAUDE.md`, "Setup"). Enter it with EnterWorktree's `path`.
 
-A branch for the Phone Alas alone, never offered upstream, is a fork-only branch instead: it comes from `upstream/master`, or from the fork-only branch whose code it uses. Before cutting any branch, and before writing a spec or tickets, read `CONTEXT.md`, "Fork-only branches": the worktree holds none of their code, decisions or lessons. A session that adds a fork-only branch, gives one something other work can use, learns a lesson on one, or drops one, rewrites that branch's entry there before it ends, as an agent config change.
+A change for the Phone Alas alone, never offered upstream, starts from `agents` instead, as "Branches" says: `git worktree add -b <branch> <checkout>/.claude/worktrees/<branch> origin/agents`. Before cutting any branch, and before writing a spec or tickets, read `CONTEXT.md`, "Fork-only branches". A session that adds such a change, gives one something other work can use, learns a lesson on one, or takes one out, rewrites its entry there before it ends.
 
-The worktree has none of the agent config, since upstream's branches lack it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
+A worktree from an upstream branch has none of the agent config, since upstream's branches lack it: the scripts run from the shared checkout, as `<checkout>/scripts/<name>.sh`. Commits there still run the secret scan, since `core.hooksPath` points at the shared checkout's `.githooks`.
 
 - The branch is `<type>/<slug>-<n>`: the change's kind in lower case (`fix`, `add`, `opt`, `refactor`), a short name and the fork issue's number, such as `fix/island-recipe-scroll-12`. Each issue has one branch and one PR.
 - A branch that falls behind upstream gets `upstream/<base>` merged in, never a rebase once pushed: the guardrail hook blocks force pushes. Conflicts go through the `resolving-merge-conflicts` skill. A PR merges `upstream/<base>` only when GitHub reports a conflict.
@@ -81,11 +89,11 @@ Once the PR is open, pushes to its branch need no question; a change to its body
 
 No session merges a pull request: upstream's maintainers merge, and the guardrail hook refuses `gh pr merge` in every form. When upstream merges the PR, the session that is still open, or the next one Henry points at it, closes the fork's issue with 「上游已合并」 and removes the worktree. When upstream closes it unmerged, the issue goes back to Henry with what the reviewer said.
 
-An issue whose work ends on a fork-only branch has no PR: once every acceptance item is met, the session posts the results on it and closes it, `gh issue close <n> -R MoGHenry/AzurLaneAutoScript --reason completed`.
+An issue whose work ends on `agents` has no PR: once every acceptance item is met, the session posts the results on it and closes it, `gh issue close <n> -R MoGHenry/AzurLaneAutoScript --reason completed`.
 
 ## Agent config changes
 
-A change to the agent config (this file, a skill, the hook, `CLAUDE.md`) is committed on `agents` in the shared checkout, with a Conventional Commits subject (`docs(agents): …`, `chore(skills): …`), and pushed straight to `origin agents`. It never goes into a work branch. After a change to `.claude/hooks/` run `.claude/hooks/block-dangerous-git.test.sh`; after one to `scripts/`, that script's `.test.sh`.
+A change to the agent config (this file, a skill, the hook, `CLAUDE.md`) is committed on `agents` in the shared checkout, with a Conventional Commits subject (`docs(agents): …`, `chore(skills): …`), and pushed straight to `origin agents`. It never goes into a branch for an upstream PR. After a change to `.claude/hooks/` run `.claude/hooks/block-dangerous-git.test.sh`; after one to `scripts/`, that script's `.test.sh`.
 
 ## Prompts
 

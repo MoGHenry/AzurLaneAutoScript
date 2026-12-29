@@ -1,34 +1,33 @@
 #!/usr/bin/env bash
-# Rebuilds the fork's deploy branch, which the self-hosted Alas updates from: upstream/master with each of Henry's
-# open upstream PRs merged in, in PR number order, then each branch on the fork-only list, in the list's order
-# (ADR-0001). A systemd timer runs it daily; run it by hand from the shared checkout so a PR just opened need not wait
-# a day:
+# Updates the fork's two long-lived branches (ADR-0002): agents, where all of the fork's work is done, and deploy, which
+# the Phone Alas updates from. A systemd timer runs it daily; run it by hand from the shared checkout to put finished
+# work on deploy at once:
 #
 #   scripts/rebuild-deploy.sh
 #
-# The merges are made with `git merge-tree` and `git commit-tree`, on objects only: no working tree is touched, so it
-# runs safely in the shared checkout while sessions work there. Each merge's subject records why it is in: "Deploy:
-# merge upstream PR <n>" for a PR open at the time, "Deploy: keep closed upstream PR <n>" for one on the keep list,
-# "Deploy: merge fork branch <name>" for a branch on the fork-only list. The next rebuild reads the first back from the
-# fork's deploy branch, to tell which PRs were in as open last time; the keep list, a local file this script appends
-# to, says which closed ones stay:
+# 1. agents takes in, by merge and on top of what it holds: commits made straight on deploy, if any; upstream/master;
+#    each of Henry's open upstream PRs, in number order; each branch on the fork-only list, in its order. What agents
+#    already holds is skipped, so nothing of the fork's own is ever rebuilt or lost.
+# 2. deploy gets one new commit whose tree is agents' without the agent config ($CONFIG below), and with upstream's
+#    tests, which agents leaves out. Its message ends with "Agents: <commit>", the agents commit it was made from. Its
+#    parents are the last deploy and, when upstream moved, upstream/master; never agents, or merging deploy back into
+#    agents would delete the agent config there.
 #
-#   - a PR merged last time as open and now not open: if upstream merged it, it drops out silently; if upstream closed
-#     it unmerged, its number goes on the keep list, Henry is notified to keep or drop it, and it stays in.
-#   - a PR on the keep list stays in until Henry deletes its line there.
+# Both are pushed in one atomic push and never forced. When neither changed, nothing is pushed, so Alas sees no update.
+# A checkout that is on agents is then fast-forwarded, when that touches no uncommitted work.
 #
-# The fork-only list, a local file this script only reads, names the fork branches that carry a change Henry keeps
-# for himself and never offers upstream, such as one for a selectable rerun: one branch name a line, # comments. Each
-# rebuild merges what it lists then, after the PRs, fetched from the fork's refs/heads/<name>; nothing is read back
-# from the deploy branch. A branch leaves when Henry deletes its line, and no file, or one of comments only, merges
-# none. A listed branch the fork lacks fails the rebuild, rather than dropping out unseen.
+# The merges are made with `git merge-tree` and `git commit-tree`, on objects only, so it runs safely in the shared
+# checkout while sessions work there. A merge conflict, or any step that fails, gives up the whole run: nothing is
+# pushed, and Henry is notified, a conflict naming its PR or branch. Resolve it by making that merge on agents by hand.
+# One conflict it settles itself: a test that agents left out and upstream changed stays out.
 #
-# A merge conflict, or any step that fails, gives up the whole rebuild: nothing is pushed, the fork's deploy branch
-# stays as it was, and Henry is notified, a conflict naming its PR or fork branch. When the new tree and the merges'
-# subjects are the deploy branch's, nothing is pushed either, so Alas sees no update.
+# Taking something out again is a revert on agents. A PR closed upstream unmerged stays in; Henry is told once, and its
+# number goes on the keep list, which only records that. A line deleted from the fork-only list only stops new commits
+# of that branch from coming in.
 #
 # Settings, by environment:
-#   DEPLOY_BRANCH         the fork's branch, deploy
+#   DEPLOY_BRANCH         the fork's branch Alas runs, deploy
+#   DEPLOY_AGENTS         the fork's branch work is done on, agents
 #   DEPLOY_UPSTREAM       the upstream remote, upstream; its PR heads are fetched from refs/pull/<n>/head
 #   DEPLOY_FORK           the fork remote, origin
 #   DEPLOY_UPSTREAM_REPO  the upstream repository for gh, LmeSzinc/AzurLaneAutoScript
@@ -38,13 +37,14 @@
 #                         in the shared checkout, which .git/info/exclude keeps out of git
 #   DEPLOY_NOTIFY         the notify command, scripts/notify.sh beside this one
 #
-# It exits 0 once the fork's deploy branch is the rebuilt one, or already had its tree and merges; otherwise 1.
+# It exits 0 once both branches on the fork are up to date; otherwise 1.
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 checkout=$(cd "$here/.." && pwd)
 branch=${DEPLOY_BRANCH:-deploy}
+agents=${DEPLOY_AGENTS:-agents}
 upstream=${DEPLOY_UPSTREAM:-upstream}
 fork=${DEPLOY_FORK:-origin}
 upstream_repo=${DEPLOY_UPSTREAM_REPO:-LmeSzinc/AzurLaneAutoScript}
@@ -53,8 +53,11 @@ fork_only=${DEPLOY_FORK_ONLY:-$checkout/.claude/deploy-fork-only.local.txt}
 notify=${DEPLOY_NOTIFY:-$here/notify.sh}
 
 MERGE_SUBJECT='Deploy: merge upstream PR'
-KEEP_SUBJECT='Deploy: keep closed upstream PR'
 FORK_SUBJECT='Deploy: merge fork branch'
+
+# The agent config: what agents holds and deploy must not. A path of upstream's own under one of these stays on deploy.
+CONFIG=(.claude .githooks CLAUDE.md CONTEXT.md docs/adr docs/agents docs/coding-standards scripts selfhost
+  skills-lock.json)
 
 say() { echo "rebuild-deploy: $*" >&2; }
 
@@ -62,9 +65,9 @@ notify_henry() { # <title> <body>: a failed notification is reported, never fata
   "$notify" "$1" "$2" || say "the notification failed: $1"
 }
 
-fail() { # <body>: gives up the rebuild
+fail() { # <body>: gives up the run
   say "$1"
-  notify_henry "部署分支重建失败" "$1 fork 上的 $branch 分支保持上一版。"
+  notify_henry "部署分支更新失败" "$1 fork 上的 $agents 和 $branch 分支保持上一版。"
   exit 1
 }
 
@@ -80,13 +83,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The merges' subjects on top of upstream's history: the record the next rebuild reads.
-record() { git log --first-parent --format=%s "$(git merge-base "$1" "$upstream_master")..$1"; }
-
 # --- What is wanted --------------------------------------------------------
 
+cd "$(git rev-parse --show-toplevel)"
 git fetch --quiet "$upstream" master || fail "fetch $upstream master 失败。"
 upstream_master=$(git rev-parse --verify "refs/remotes/$upstream/master^{commit}")
+git fetch --quiet "$fork" "+refs/heads/$agents:refs/remotes/$fork/$agents" || fail "fetch $fork $agents 失败。"
+old_agents=$(git rev-parse --verify "refs/remotes/$fork/$agents^{commit}")
 old=
 if git ls-remote --exit-code --heads "$fork" "$branch" >/dev/null 2>&1; then
   git fetch --quiet "$fork" "+refs/heads/$branch:refs/remotes/$fork/$branch" || fail "fetch $fork $branch 失败。"
@@ -96,75 +99,129 @@ fi
 gh pr list -R "$upstream_repo" --author @me --state open --limit 200 --json number --jq '.[].number' \
   >"$work/open" || fail "gh 读不出 $upstream_repo 上开着的 PR。"
 
-# The keep list's numbers, without comments and blank lines.
-touch "$keep"
-sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$keep" >"$work/keep"
-
-# What the deploy branch held last time: the PRs merged in as open.
-: >"$work/last-open"
-if [[ -n $old ]]; then
-  record "$old" | sed -n "s/^$MERGE_SUBJECT \([0-9][0-9]*\)\$/\1/p" >"$work/last-open"
-fi
-
-# The fork-only list's branch names, in its order; no file is an empty list.
-: >"$work/fork-only"
-[[ ! -e $fork_only ]] || sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$fork_only" >"$work/fork-only"
+# A local list's lines, without comments and blank ones; no file is an empty list.
+entries() { [[ ! -e $1 ]] || sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$1"; }
+entries "$keep" >"$work/keep"
+entries "$fork_only" >"$work/fork-only"
 
 listed() { grep -qx "$1" "$2"; }
 
-while read -r n; do
-  listed "$n" "$work/open" && continue
-  state=$(gh pr view "$n" -R "$upstream_repo" --json state --jq .state) || fail "gh 读不出 PR $n 的状态。"
-  case $state in
-    MERGED) say "PR $n was merged upstream; it drops out" ;;
-    CLOSED)
-      listed "$n" "$work/keep" && continue
-      echo "$n" >>"$keep"
-      echo "$n" >>"$work/keep"
-      say "PR $n was closed unmerged; it goes on the keep list"
-      notify_henry "PR $n 被 upstream 关闭、未合并" "它还在部署分支里，号码已写进保留清单 $keep。要去掉：删掉那一行，下次重建就不再合入。https://github.com/$upstream_repo/pull/$n"
-      ;;
-    *) fail "PR $n 不在开着的 PR 里，状态却是 $state。" ;;
-  esac
-done <"$work/last-open"
+# --- agents ----------------------------------------------------------------
 
-# --- The rebuild -----------------------------------------------------------
+# paths <tree-ish> <file> <path...>: the files under the paths, one a line, sorted, into <file>.
+paths() { git -c core.quotePath=false ls-tree -r --name-only "$1" -- "${@:3}" | LC_ALL=C sort >"$2"; }
+minus() { LC_ALL=C comm -23 "$1" "$2"; }
+
+paths "$upstream_master" "$work/upstream-tests" tests
 
 # merge_in <head> <subject> <what> [<link>]: merges <head> onto $tip; <what> names it when it fails.
 merge_in() {
-  local merged=0 tree
-  # merge-tree exits 1 on a conflict, and above 1 when it could not merge at all.
-  tree=$(git merge-tree --write-tree --no-messages "$tip" "$1") || merged=$?
-  ((merged != 1)) || fail "合入 $3 时冲突，放弃整次重建。${4:-}"
-  ((merged == 0)) || fail "git merge-tree 合不了 $3（退出码 $merged）。"
-  tip=$(git commit-tree "${tree%%$'\n'*}" -p "$tip" -p "$1" -m "$2" -m "Head: $1")
+  local merged=0 tree conflicts
+  if git merge-base --is-ancestor "$1" "$tip"; then return 0; fi
+  # merge-tree exits 1 on a conflict, and above 1 when it could not merge at all. It prints the tree, then the
+  # conflicted files' names.
+  git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$tip" "$1" >"$work/merge" || merged=$?
+  ((merged <= 1)) || fail "git merge-tree 合不了 $3（退出码 $merged）。"
+  tree=$(head -n 1 "$work/merge")
+  sed 1d "$work/merge" | LC_ALL=C sort -u >"$work/conflicts"
+
+  # Tests that agents left out stay out: those upstream has and $tip lacks, and the conflicts on such files.
+  paths "$tip" "$work/tip-tests" tests
+  paths "$tree" "$work/tree-tests" tests
+  { grep '^tests/' "$work/conflicts" || true; } >"$work/test-conflicts"
+  LC_ALL=C sort -u "$work/upstream-tests" "$work/test-conflicts" >"$work/droppable"
+  minus "$work/droppable" "$work/tip-tests" >"$work/left-out"
+  conflicts=$(minus "$work/conflicts" "$work/left-out" | sed -n 1,5p | paste -sd' ' -)
+  [[ -z $conflicts ]] || fail "把 $3 合进 $agents 时冲突，放弃这次更新：$conflicts。在 $agents 上手动合并它并解决冲突，再重跑。${4:-}"
+  LC_ALL=C comm -12 "$work/left-out" "$work/tree-tests" >"$work/drop"
+  if [[ -s $work/drop ]]; then
+    GIT_INDEX_FILE=$work/index git read-tree "$tree"
+    GIT_INDEX_FILE=$work/index git update-index --force-remove --stdin <"$work/drop"
+    tree=$(GIT_INDEX_FILE=$work/index git write-tree)
+  fi
+
+  tip=$(git commit-tree "$tree" -p "$tip" -p "$1" -m "$2" -m "Head: $1")
+  say "merged $3 into $agents"
 }
 
-tip=$upstream_master
-while read -r n; do
-  if listed "$n" "$work/open"; then subject="$MERGE_SUBJECT $n"; else subject="$KEEP_SUBJECT $n"; fi
-  git fetch --quiet "$upstream" "+refs/pull/$n/head:$refs/$n" || fail "fetch PR $n 的头失败。"
-  merge_in "$(git rev-parse --verify "$refs/$n^{commit}")" "$subject" "PR $n" \
-    "https://github.com/$upstream_repo/pull/$n"
-  say "merged PR $n"
-done < <(sort -nu "$work/open" "$work/keep")
+tip=$old_agents
 
-# The fork-only list's branches, after the PRs, in the list's order. A branch missing from the fork fails the rebuild
-# rather than dropping out unseen.
-while read -r name; do
-  git fetch --quiet "$fork" "+refs/heads/$name:$refs/fork/$name" ||
-    fail "fork 上找不到自用分支 $name，或 fetch 失败，放弃整次重建。"
-  merge_in "$(git rev-parse --verify "$refs/fork/$name^{commit}")" "$FORK_SUBJECT $name" "自用分支 $name"
-  say "merged fork branch $name"
-done <"$work/fork-only"
-
-if [[ -n $old && $(git rev-parse "$tip^{tree}") == $(git rev-parse "$old^{tree}") &&
-  $(record "$tip") == $(record "$old") ]]; then
-  say "the deploy branch already has this tree and these merges; nothing pushed"
-  exit 0
+# A deploy tip that this script did not make holds commits made straight on it.
+if [[ -n $old && -z $(git log -1 --format='%(trailers:key=Agents,valueonly)' "$old") ]]; then
+  merge_in "$old" "Merge $branch into $agents" "$branch 分支"
 fi
 
-# The lease: the push goes through only if the fork's branch is still the one read above.
-git push --quiet --force-with-lease="refs/heads/$branch:$old" "$fork" "$tip:refs/heads/$branch" ||
-  fail "push 到 $fork $branch 失败。"
-say "pushed $branch: $(git rev-parse --short "$tip")"
+merge_in "$upstream_master" "Merge upstream/master into $agents" "upstream/master"
+
+while read -r n; do
+  git fetch --quiet "$upstream" "+refs/pull/$n/head:$refs/$n" || fail "fetch PR $n 的头失败。"
+  merge_in "$(git rev-parse --verify "$refs/$n^{commit}")" "$MERGE_SUBJECT $n" "PR $n" \
+    "https://github.com/$upstream_repo/pull/$n"
+done < <(sort -nu "$work/open")
+
+# A branch missing from the fork fails the run rather than dropping out unseen.
+while read -r name; do
+  git fetch --quiet "$fork" "+refs/heads/$name:$refs/fork/$name" ||
+    fail "fork 上找不到自用分支 $name，或 fetch 失败，放弃这次更新。"
+  merge_in "$(git rev-parse --verify "$refs/fork/$name^{commit}")" "$FORK_SUBJECT $name" "自用分支 $name"
+done <"$work/fork-only"
+
+# A merge that takes agent config away is a mistake somewhere, such as agents merged into deploy by hand.
+paths "$old_agents" "$work/config-before" "${CONFIG[@]}"
+paths "$tip" "$work/config-after" "${CONFIG[@]}"
+lost=$(minus "$work/config-before" "$work/config-after" | sed -n 1,5p | paste -sd' ' -)
+[[ -z $lost ]] || fail "合并会删掉 $agents 上的协作文件，放弃这次更新：$lost。"
+
+# --- deploy ----------------------------------------------------------------
+
+export GIT_INDEX_FILE=$work/deploy-index
+git read-tree "$tip"
+git update-index --force-remove --stdin <"$work/config-after"
+paths "$tip" "$work/tip-tests" tests
+paths "$upstream_master" "$work/restore" "${CONFIG[@]}"
+minus "$work/upstream-tests" "$work/tip-tests" >>"$work/restore"
+while IFS= read -r file; do
+  git ls-tree "$upstream_master" -- "$file"
+done <"$work/restore" | git update-index --index-info
+tree=$(git write-tree)
+unset GIT_INDEX_FILE
+
+new=$old
+if [[ -z $old || $tree != $(git rev-parse "$old^{tree}") ]]; then
+  parents=()
+  [[ -z $old ]] || parents+=(-p "$old")
+  if [[ -z $old ]] || ! git merge-base --is-ancestor "$upstream_master" "$old"; then
+    parents+=(-p "$upstream_master")
+  fi
+  new=$(git commit-tree "$tree" "${parents[@]}" -m "Deploy: update from $agents $(git rev-parse --short "$tip")" \
+    -m "Agents: $tip")
+fi
+
+# --- The push --------------------------------------------------------------
+
+if [[ $tip == "$old_agents" && $new == "$old" ]]; then
+  say "$agents and $branch are up to date; nothing pushed"
+else
+  # Not forced: a branch that moved since it was read above refuses the push, and --atomic then keeps the other as it was.
+  git push --quiet --atomic "$fork" "$tip:refs/heads/$agents" "$new:refs/heads/$branch" ||
+    fail "push 到 $fork 失败，$agents 或 $branch 可能刚被别人更新过，重跑一次即可。"
+  say "pushed $agents $(git rev-parse --short "$tip") and $branch $(git rev-parse --short "$new")"
+fi
+
+if [[ $(git symbolic-ref --quiet HEAD) == "refs/heads/$agents" ]]; then
+  git merge --quiet --ff-only "$tip" >&2 || say "this checkout's $agents was not fast-forwarded; pull it by hand"
+fi
+
+# --- PRs closed unmerged ---------------------------------------------------
+
+# Told after the push, so a run that fails says nothing about them yet.
+while read -r n; do
+  if listed "$n" "$work/open" || listed "$n" "$work/keep"; then continue; fi
+  state=$(gh pr view "$n" -R "$upstream_repo" --json state --jq .state) || {
+    say "gh could not read PR $n's state"
+    continue
+  }
+  [[ $state == CLOSED ]] || continue
+  echo "$n" >>"$keep"
+  notify_henry "PR $n 被 upstream 关闭、未合并" "它的改动还在 $agents 和 $branch 里。要去掉：在 $agents 上撤销（git revert）它的合并。https://github.com/$upstream_repo/pull/$n"
+done < <(git log --format=%s "$upstream_master..$tip" | sed -n "s/^$MERGE_SUBJECT \([0-9][0-9]*\)\$/\1/p" | sort -nu)
