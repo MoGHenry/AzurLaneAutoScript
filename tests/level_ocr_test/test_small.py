@@ -70,5 +70,6 @@ def test_a_dock_card_wrong_at_61px_is_the_slot_of_its_screenshot():
 def test_master_and_the_schemes_of_28_are_not_compared():
     assert 'whole' in COMPARED and 'no_dash_refined_veto' in COMPARED
     assert 'digit_count_crop_text_fallback@otsu' in COMPARED
-    for name in ('master', 'baseline', 'pixel_empty', 'pixel_empty@otsu', 'digit_count', 'cross_check', 'template'):
+    for name in ('master', 'single_pass', 'baseline', 'pixel_empty', 'pixel_empty@otsu', 'digit_count', 'cross_check',
+                 'template'):
         assert name not in COMPARED

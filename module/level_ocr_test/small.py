@@ -26,7 +26,8 @@ SEED = 71
 # Readings left out of the hard slots: LevelOcr of upstream master, the bug itself, which reads 669 of 3542 slots
 # wrong, and the schemes of #28 the later ones replaced, 834 to 926 each, mostly dock cards at 62 px.
 # A scheme with another detector, like 'pixel_empty@otsu', goes with its scheme.
-LEFT_OUT = ('master', 'baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template')
+# So is the single pass of #71: the small data set was chosen before it, and must not follow its misreads.
+LEFT_OUT = ('master', 'single_pass', 'baseline', 'pixel_empty', 'digit_count', 'cross_check', 'template')
 COMPARED = tuple(name for name in NAMES if name.split('@')[0] not in LEFT_OUT)
 # Slots the tests name, by group and slot: Lv.125 read as '-25', the empty slot read as '1',
 # the dark Lv.104 and the Lv.120 read with no dash. The gold frame corner cards come from frame_corner_cards().

@@ -23,7 +23,8 @@ import numpy as np
 
 from module.base.utils import rgb2luma
 from module.level_ocr_test.dataset import screenshot_of
-from module.level_ocr_test.readings import MasterLevelOcr, TwoPassLevelOcr, is_level, revise
+from module.level_ocr_test.readings import (
+    SINGLE_PASS_THRESHOLD, MasterLevelOcr, SinglePassLevelOcr, TwoPassLevelOcr, is_level, revise)
 from module.level_ocr_test.thresholds import ClampedOtsuThreshold, FixedThreshold, OtsuThreshold, RelativeThreshold
 from module.logger import logger
 
@@ -876,6 +877,30 @@ def read_master(images):
             raw = ''.join(raw)
             results[index] = (raw, reader.after_process(raw))
     return results
+
+
+_single_pass_readers = {}
+
+
+def read_single_pass(images, lang='azur_lane_jp', threshold=SINGLE_PASS_THRESHOLD):
+    """
+    The single pass of #71 over a group of slots, one model call, as LevelOcr reads a sidebar.
+
+    Args:
+        images (list[np.ndarray]): RGB crops of the slots of one screenshot.
+        lang (str): See SinglePassLevelOcr.
+        threshold (int): See SinglePassLevelOcr.
+
+    Returns:
+        list[tuple[str, int]]: Model output and level of each slot.
+    """
+    key = (lang, threshold)
+    if key not in _single_pass_readers:
+        _single_pass_readers[key] = SinglePassLevelOcr(lang=lang, threshold=threshold)
+    reader = _single_pass_readers[key]
+    raws = reader.cnocr.atomic_ocr_for_single_lines([reader.pre_process(image) for image in images], reader.alphabet)
+    raws = [''.join(raw) for raw in raws]
+    return [(raw, reader.after_process(raw)) for raw in raws]
 
 
 def ends_longer(first, second):

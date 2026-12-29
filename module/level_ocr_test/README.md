@@ -160,6 +160,9 @@ docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript ala
   - 一位的得分是这段字形对 10 张模板的最高分，一个读数的最低分是各位得分里最小的（`TemplateReading.min_score`）。最低分低于 `TEMPLATE_MIN_SCORE`（0.65）时模板算没读出：补救不采用，核对不拿它否决。等于 0.65 算读出。模板、留出、补救和核对的规则都跟 #40 一样。
   - 0.65 是在这批船坞卡上看出来的，模板和评测也用这批卡，数字偏乐观。
   - 报告的「Dock templates, #40」一节里六个读法并排；最后一节「Lowest template score, #41」：每档扰动下新方案跟 #40 对应方案相比读对少了 / 多了、错等级少了 / 多了多少格，不扰动和可能遇到的几档里少读对的格子（模板各位的得分），亮度 -30 下 #40 多出错等级的卡各读成什么，以及最低分取 0.55、0.60、0.65、0.70、0.75 时读对的模板读数保留多少、读错的剩多少。亮度 -30 那张表和各档扰动的数要加 `--perturb`，不加时只有不扰动的一行。
+- 单遍读法（#71）：`readings.py` 的 `SinglePassLevelOcr`，表里叫 `single_pass`。跟 `whole` 一样整段读一遍 `LV.125`，只把预处理换成 `Ocr` 自带的 `extract_letters()`（字色白、threshold `SINGLE_PASS_THRESHOLD`），没有第二遍，也没有模板。它跟 `master`、`whole` 一样是参照，不参加「Winner」一节的选择。
+  - 报告最后一节「Single pass, #71」：`master`、`whole`、现在 PR 的读法（`no_dash_refined_veto_template_min`）和 `single_pass` 并排；再用 `azur_lane_jp` 在每个 threshold（`SINGLE_PASS_THRESHOLDS`）下读一遍，列出错等级、记 0、稳定区间、空位读出了什么、读错的每一格；最后换 `azur_lane` 同样读一遍，裁图是日服字体，只作其他服的参考。算稳定区间时不算 62 px 的船坞，PR 裁的是 61 px。
+  - `small.py` 选难格子时不看这个读法，小数据集不变。
 
 ```bash
 docker run --rm -v "$PWD":/app/AzurLaneAutoScript -w /app/AzurLaneAutoScript alas:py37 \

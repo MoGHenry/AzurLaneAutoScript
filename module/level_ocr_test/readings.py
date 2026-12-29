@@ -21,6 +21,9 @@ COLOR_MASKED = (107, 105, 107)
 MAX_LEVEL = 125
 
 READINGS = ('master', 'whole', 'two_pass')
+# Threshold of extract_letters() for SinglePassLevelOcr, #71: with the JP model every slot of the small data set
+# is read right at 160, 176, 192, 208, 224, 240 and 255, and 100 of 1027 are wrong at 128. The middle of those.
+SINGLE_PASS_THRESHOLD = 208
 
 
 class Record:
@@ -274,6 +277,42 @@ class TwoPassLevelOcr(WholeLevelOcr):
             return raw, level
         raw_digits, level = self.read_digits(image)
         return '%s > %s' % (raw, raw_digits), level
+
+
+class SinglePassLevelOcr(Digit):
+    """
+    Candidate of #71: read the whole 'LV.125' once, as 'whole' does, with the stock pre_process of Ocr
+    in place of the grey of LevelOcr, and strip 'LV.' in after_process. No second pass, no templates.
+    """
+
+    def __init__(self, lang='azur_lane_jp', threshold=SINGLE_PASS_THRESHOLD):
+        """
+        Args:
+            lang (str): Model to read with, taken as it is: Ocr turns 'azur_lane' into 'azur_lane_jp' on JP,
+                which would hide the model of the other servers.
+            threshold (int): Of extract_letters(), 0 to 255. Pixels this far from white or farther turn white.
+        """
+        super().__init__([], letter=(255, 255, 255), threshold=threshold, alphabet='0123456789IDSB-',
+                         name=self.__class__.__name__)
+        self.lang = lang
+
+    def pre_process(self, image):
+        # The mask on low hp ships, as LevelOcr of upstream master handles it
+        max_red = image[:8, :, 0].max()
+        if max_red <= COLOR_MASKED[0]:
+            scalar = np.mean(COLOR_WHITE) / np.mean(COLOR_MASKED)
+            image = cv2.addWeighted(image, scalar, image, 0, 0)
+        image = super().pre_process(image)
+        image = cv2.copyMakeBorder(image, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        return image
+
+    def after_process(self, result):
+        raw = result
+        result = super().after_process(result.rsplit('-', 1)[-1])
+        if result > MAX_LEVEL:
+            logger.warning(f'Unexpected ship level: {raw}')
+            result = 0
+        return result
 
 
 def read_or_error(reader, cell):

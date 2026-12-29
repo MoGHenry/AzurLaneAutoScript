@@ -52,6 +52,10 @@ Prints a Markdown report, with LevelOcr of upstream master and the whole reading
        listed, and the right and wrong template levels each of MIN_SCORE_BOUNDS keeps: on the slots
        as they are, and with --perturb under each perturbation too, with the cards the templates of #40
        add a wrong level on when 30 darker.
+   18. The single pass of #71: master, the whole reading, the reading of the JP LevelOcr PR and the single pass
+       side by side by kind, then the single pass at each of SINGLE_PASS_THRESHOLDS with the JP model,
+       its stable interval, every slot it reads wrong and the empty slots it reads text on,
+       and the same with the model of the other servers, for reference only: the crops are in the JP font.
 
 The data split of #71, dataset.py: research runs on the small data set alone, which is the tuning set;
 the rest is held out, read only with --full, once the scheme is chosen.
@@ -69,9 +73,10 @@ from module.level_ocr_test.detection import (
     OCCUPIED_COLUMNS, OCCUPIED_PIXELS, SCHEMES, TEMPLATE_MIN_SCORE, SchemeRecord,
     build_dock_templates, build_templates, count_digits,
     count_refined_digits, fallback_level, first_digits, get_reader, is_occupied, read_master, read_second,
-    read_second_at_digits, read_template, read_whole, run_scheme, save_templates)
+    read_second_at_digits, read_single_pass, read_template, read_whole, run_scheme, save_templates)
 from module.level_ocr_test.perturb import (
     BACKGROUND, BRIGHTNESS, SEED, SHIFT_X, SHIFT_Y, brighten, merge_runs, onset, perturbations)
+from module.level_ocr_test.readings import SINGLE_PASS_THRESHOLD
 from module.level_ocr_test.thresholds import stable_interval
 from module.logger import logger
 
@@ -248,9 +253,9 @@ def percent(right, total):
 # and digit_count_crop_text_fallback, the winner of #33, on count_digits(). The other schemes on count_digits(),
 # digit_count, digit_count_crop and digit_count_crop_fallback, keep the fixed thresholds: #33 left them behind.
 DETECTOR_SCHEMES = ('pixel_empty', 'digit_count_crop_text_fallback')
-# Readings in the report: two references with no check, the schemes of detection.py with the fixed thresholds,
+# Readings in the report: three references with no check, the schemes of detection.py with the fixed thresholds,
 # then DETECTOR_SCHEMES with the other detectors, as scheme@detector
-REFERENCES = ('master', 'whole')
+REFERENCES = ('master', 'whole', 'single_pass')
 VARIANTS = tuple('%s@%s' % (scheme, detector) for detector in DETECTORS if detector != FIXED.name
                  for scheme in DETECTOR_SCHEMES)
 CHECKED = SCHEMES + VARIANTS
@@ -282,7 +287,8 @@ def run_all(cells, templates):
     Returns:
         OrderedDict: Key one of NAMES, value a list of (cell, SchemeRecord), in the order of cells.
             The REFERENCES read once with no check, as passed records:
-            'master' is LevelOcr of upstream master, 'whole' the first pass alone, as after_process gives it.
+            'master' is LevelOcr of upstream master, 'whole' the first pass alone, as after_process gives it,
+            'single_pass' the reading of #71 at SINGLE_PASS_THRESHOLD.
     """
     reader = get_reader()
     results = OrderedDict((name, []) for name in NAMES)
@@ -292,6 +298,8 @@ def run_all(cells, templates):
             results['master'].append((cell, SchemeRecord(raw, True, None, value)))
         for cell, first in zip(group, read_whole(reader, images)):
             results['whole'].append((cell, SchemeRecord(first, True, None, reader.after_process(first))))
+        for cell, (raw, value) in zip(group, read_single_pass(images)):
+            results['single_pass'].append((cell, SchemeRecord(raw, True, None, value)))
         for name in CHECKED:
             scheme, detector = scheme_of(name)
             records = run_scheme(scheme, images, detector=detector,
@@ -323,6 +331,8 @@ def read_group(name, images, read_all_again=False, templates=None):
         read_master(images)
     elif name == 'whole':
         read_whole(get_reader(), images)
+    elif name == 'single_pass':
+        read_single_pass(images)
     else:
         scheme, detector = scheme_of(name)
         run_scheme(scheme, images, read_all_again=read_all_again, detector=detector, templates=templates)
@@ -393,7 +403,8 @@ def accuracy_section(results, sources):
         lines.append('| %s | %s |' % (name, ' | '.join(row)))
     lines.append('')
     lines.append('`master` is LevelOcr of upstream master, which finds `L`; `whole` is the whole reading alone, '
-                 'no check. Both read a group in one model call, as LevelOcr does.')
+                 'no check; `single_pass` is that of #71, the whole reading with the stock pre_process of `Ocr`, no check. '
+                 'All three read a group in one model call, as LevelOcr does.')
     return lines
 
 
@@ -1767,6 +1778,109 @@ def min_score_section(results, perturbed):
     return lines
 
 
+# Reading of the JP LevelOcr PR as it is now: two passes, and the templates for the dock cards left at 0
+PR_SCHEME = 'no_dash_refined_veto_template_min'
+SINGLE_PASS_THRESHOLDS = (128, 160, 176, 192, 208, 224, 240, 255)
+# Model of JP, which decides the threshold, and that of the other servers, for reference
+SINGLE_PASS_LANGS = ('azur_lane_jp', 'azur_lane')
+# The dock as the runs cropped it, 62 px: the PR crops 61 px, so it takes no part in choosing the threshold
+UNUSED_KIND = 'dock'
+
+
+def read_single_passes(cells, langs=SINGLE_PASS_LANGS, thresholds=SINGLE_PASS_THRESHOLDS):
+    """
+    Returns:
+        OrderedDict: Key (lang, threshold), value a list of (cell, raw, level), in the order of cells.
+    """
+    groups = [(group, [cell.image for cell in group]) for group in groups_of(cells).values()]
+    reads = OrderedDict()
+    for lang in langs:
+        for threshold in thresholds:
+            rows = []
+            for group, images in groups:
+                for cell, (raw, value) in zip(group, read_single_pass(images, lang=lang, threshold=threshold)):
+                    rows.append((cell, raw, value))
+            reads[lang, threshold] = rows
+    return reads
+
+
+def single_pass_interval(rows_at):
+    """
+    Args:
+        rows_at (OrderedDict): Key a threshold from low to high, value its rows of read_single_passes().
+
+    Returns:
+        Interval: Over the slots a server would read, so not those of UNUSED_KIND.
+    """
+    counts = []
+    for threshold, rows in rows_at.items():
+        counts.append((threshold, sum(
+            value == cell.expected for cell, _, value in rows if cell.kind != UNUSED_KIND)))
+    return stable_interval(counts)
+
+
+def outcome_row(name, rows, kinds):
+    counts = tally(rows, 'kind')
+    row = []
+    for kind in kinds:
+        count = counts[kind]
+        row.append('%d/%d' % (count[RIGHT], count['total']))
+        row.append('%d / %d' % (count[WRONG_LEVEL], count[ZERO]))
+    return '| %s | %s |' % (name, ' | '.join(row))
+
+
+def single_pass_section(results, kinds, reads):
+    """
+    Args:
+        results (OrderedDict): From run_all().
+        kinds (list[str]):
+        reads (OrderedDict): From read_single_passes().
+    """
+    head = []
+    for kind in kinds:
+        head += ['%s right' % kind, '%s wrong level / zero' % kind]
+    rule = '| --- |' + ' --- |' * len(head)
+    lines = ['## Single pass, #71', '',
+             '`%s` is the reading of the JP LevelOcr PR as it is now. `single_pass` is at threshold %s.' % (
+                 PR_SCHEME, SINGLE_PASS_THRESHOLD), '',
+             '| reading | %s |' % ' | '.join(head), rule]
+    for name in ('master', 'whole', PR_SCHEME, 'single_pass'):
+        lines.append(outcome_row('`%s`' % name, values_of(results[name]), kinds))
+    for lang in OrderedDict.fromkeys(lang for lang, _ in reads):
+        rows_at = OrderedDict((threshold, rows) for (at, threshold), rows in reads.items() if at == lang)
+        lines += ['', '### `%s`' % lang, '']
+        if lang != SINGLE_PASS_LANGS[0]:
+            lines += ['For reference only: the model of the other servers on crops in the JP font.', '']
+        lines += ['| threshold | %s |' % ' | '.join(head), rule]
+        for threshold, rows in rows_at.items():
+            lines.append(outcome_row(threshold, [(cell, value) for cell, _, value in rows], kinds))
+        interval = single_pass_interval(rows_at)
+        lines += ['', 'Most slots right without `%s`: %d, at %s to %s, middle %s, %d runs at that count.' % (
+            UNUSED_KIND, interval.right, interval.low, interval.high, interval.middle, interval.runs)]
+        lines += ['', 'Empty slots, every kind:', '',
+                  '| threshold | empty | read as text | given a level | outputs that are not empty |',
+                  '| --- | --- | --- | --- | --- |']
+        for threshold, rows in rows_at.items():
+            empty = [(raw, value) for cell, raw, value in rows if cell.expected == 0]
+            texts = [repr(raw) for raw, _ in empty if raw]
+            lines.append('| %s | %d | %d | %d | %s |' % (
+                threshold, len(empty), len(texts), sum(value > 0 for _, value in empty), count_outputs(texts) or '-'))
+        for title in (EMPTY_READ_AS_1_SLOTS, BRIGHT_EMPTY_SLOTS):
+            named = set(named_slots([cell for cell, _, _ in rows])[title])
+            lines += ['', '%s, %d slots:' % (title, len(named)), '']
+            for threshold, rows in rows_at.items():
+                lines.append('- %s: %s' % (
+                    threshold, count_outputs('%r gives %s' % (raw, value) for cell, raw, value in rows if cell in named)))
+        lines += ['', 'Slots read wrong:']
+        for threshold, rows in rows_at.items():
+            wrong = [(cell, raw, value) for cell, raw, value in rows if value != cell.expected]
+            lines += ['', 'Threshold %s, %d slots:' % (threshold, len(wrong))]
+            for cell, raw, value in wrong:
+                lines.append('- %s, %s slot %s: Lv.%s read %r, gives %s, %s' % (
+                    cell.kind, cell.group, cell.slot, cell.expected, raw, value, outcome(cell.expected, value)))
+    return lines
+
+
 def split_line(cells):
     """
     Returns:
@@ -1854,6 +1968,7 @@ def main():
     sections.append(changes_section(results, perturbed))
     sections.append(templates_section(results, perturbed, templates))
     sections.append(min_score_section(results, perturbed))
+    sections.append(single_pass_section(results, kinds, read_single_passes(cells)))
     for section in sections:
         lines += section + ['']
     text = '\n'.join(lines)
