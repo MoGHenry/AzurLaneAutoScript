@@ -3121,7 +3121,7 @@
     "Overview": {
       "Scheduler": "スケジューラー",
       "Exercise": "今期の演習",
-      "ExerciseCount": "{win} 勝 {lose} 敗",
+      "ExerciseCount": "{win}/{quit}/{lose}",
       "ExerciseBonus": "今期の追加ポイント",
       "Log": "ログ",
       "Running": "実行中",

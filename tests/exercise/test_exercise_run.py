@@ -66,6 +66,16 @@ class TestRetreat:
         assert self.fight(monkeypatch, '_exercise_score_choice', retreats=3) == [1, 0, 2, 'new', 1]
 
 
+    def test_a_retreat_is_recorded_as_quit(self, monkeypatch):
+        rows = []
+        exercise = Exercise.__new__(Exercise)
+        exercise.config = type('Config', (), {'config_name': 'alas'})()
+        exercise.top_scores = {}
+        monkeypatch.setattr(exercise_module, 'record_exercise', lambda name, row: rows.append(row))
+        exercise._record_combat(1, result='quit', before=READING, after=None)
+        assert rows[0]['result'] == 'quit'
+
+
 class TestSprintRestart:
     def test_restart_is_delayed_after_the_refresh_point(self, monkeypatch):
         # On JP, 2026-12-25: delayed 15 minutes before the refresh point, Restart was over 24 hours away,

@@ -147,7 +147,7 @@ class TestRecordExercise:
 
 
 PERIOD_HEADER = (
-    'period_start,count,win,lose,base,bonus,sprint_count,sprint_bonus,refresh_count,refresh_bonus,'
+    'period_start,count,win,lose,quit,base,bonus,sprint_count,sprint_bonus,refresh_count,refresh_bonus,'
     'other_count,other_bonus,opportunistic_count,opportunistic_bonus'
 )
 
@@ -166,7 +166,7 @@ class TestExercisePeriodRecord:
         assert self.read_period_lines(config_dir) == [
             PERIOD_HEADER,
             # 10 wins of base 15, bonus 3+0+0+0+1+3+0+0+0+0
-            '2026-12-14,11,10,1,150,7,0,0,10,7,1,0,0,0',
+            '2026-12-14,11,10,1,0,150,7,0,0,10,7,1,0,0,0',
         ]
 
     def test_each_period_gets_a_row_split_by_type(self, config_dir):
@@ -182,8 +182,8 @@ class TestExercisePeriodRecord:
 
         assert self.read_period_lines(config_dir) == [
             PERIOD_HEADER,
-            '2026-12-14,3,2,1,34,9,1,3,1,0,0,0,1,6',
-            '2026-12-28,1,1,0,17,1,0,0,0,0,1,1,0,0',
+            '2026-12-14,3,2,1,0,34,9,1,3,1,0,0,0,1,6',
+            '2026-12-28,1,1,0,0,17,1,0,0,0,0,1,1,0,0',
         ]
 
     def test_a_bonus_unread_or_a_result_unknown_adds_no_bonus(self, config_dir):
@@ -193,7 +193,7 @@ class TestExercisePeriodRecord:
 
         assert self.read_period_lines(config_dir) == [
             PERIOD_HEADER,
-            '2026-12-14,2,2,0,34,3,0,0,2,3,0,0,0,0',
+            '2026-12-14,2,2,0,0,34,3,0,0,2,3,0,0,0,0',
         ]
 
 
@@ -232,11 +232,11 @@ class TestReadPeriodCount:
 
         count = read_period_count('alas', now=datetime(2026, 12, 27, 23, 59, 59, tzinfo=JST))
         # Each win bonus 3
-        assert count == {'win': 3, 'lose': 2, 'bonus': 9}
+        assert count == {'win': 3, 'quit': 0, 'lose': 2, 'bonus': 9}
 
     def test_no_file_counts_nothing(self, config_dir):
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 0, 'lose': 0, 'bonus': 0}
+        assert count == {'win': 0, 'quit': 0, 'lose': 0, 'bonus': 0}
 
     def test_a_row_with_a_broken_time_is_skipped(self, config_dir):
         record_exercise('alas', fight(result='win'), now=datetime(2026, 12, 20, tzinfo=JST))
@@ -245,7 +245,34 @@ class TestReadPeriodCount:
             f.write('\n')
 
         count = read_period_count('alas', now=datetime(2026, 12, 20, tzinfo=JST))
-        assert count == {'win': 1, 'lose': 0, 'bonus': 3}
+        assert count == {'win': 1, 'quit': 0, 'lose': 0, 'bonus': 3}
+
+
+class TestRetreat:
+    NOW = datetime(2026, 12, 29, 1, 8, 0, tzinfo=JST)
+
+    def test_a_retreat_counts_apart_from_wins_and_losses(self, config_dir):
+        record_exercise('alas', fight(result='quit', self_rank_after=None, self_score_after=None), now=self.NOW)
+        record_exercise('alas', fight(result='win'), now=self.NOW)
+        record_exercise('alas', fight(result='lose', self_score_after=359), now=self.NOW)
+
+        assert read_period_count('alas', now=self.NOW) == {'win': 1, 'quit': 1, 'lose': 1, 'bonus': 3}
+        lines = (config_dir / 'alas.exercise_period.csv').read_text(encoding='utf-8').splitlines()
+        # A retreat uses no attempt, so it is not in count
+        assert lines[1].startswith('2026-12-28,2,1,1,1,17,3,')
+
+    def test_a_retreat_that_is_the_last_try_is_a_retreat_too(self, config_dir):
+        # Back on page_exercise, so own rank and score are read
+        record_exercise('alas', fight(result='quit', self_rank_after=615, self_score_after=359), now=self.NOW)
+        assert read_period_count('alas', now=self.NOW) == {'win': 0, 'quit': 1, 'lose': 0, 'bonus': 0}
+
+    def test_an_old_row_of_a_retreat_recorded_as_lose_is_a_retreat(self, config_dir):
+        # Recorded by the phone Alas, retried and won
+        with open(config_dir / 'alas.exercise.csv', 'w', encoding='utf-8') as f:
+            f.write(HEADER + '\n')
+            f.write('2026-12-28T13:12:47+09:00,refresh,1,1307,1307,,17065,1412,39,lose,,,0,0,,242\n')
+            f.write('2026-12-30T01:07:15+09:00,refresh,2,582,582,少佐,16419,589,570,lose,,,0,0,,647\n')
+        assert read_period_count('alas', now=self.NOW) == {'win': 0, 'quit': 2, 'lose': 0, 'bonus': 0}
 
 
 class TestBaselineRank:
@@ -335,7 +362,7 @@ class TestReadExerciseSummary:
     def test_a_sprint_counts_its_own_fights(self, sprint_record):
         summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
         assert summary == {
-            'count': 3, 'win': 2, 'lose': 1, 'base': 30, 'bonus': 5,
+            'count': 3, 'win': 2, 'lose': 1, 'quit': 0, 'base': 30, 'bonus': 5,
             'self_rank_before': 601, 'self_score_before': 420, 'self_rank_after': 570, 'self_score_after': 455,
         }
 
@@ -356,18 +383,18 @@ class TestReadExerciseSummary:
     def test_no_record_is_an_empty_summary(self, config_dir):
         summary = read_exercise_summary('alas', self.SPRINT_START, self.SPRINT_END, run_type='sprint')
         assert summary == {
-            'count': 0, 'win': 0, 'lose': 0, 'base': 0, 'bonus': 0,
+            'count': 0, 'win': 0, 'lose': 0, 'quit': 0, 'base': 0, 'bonus': 0,
             'self_rank_before': None, 'self_score_before': None, 'self_rank_after': None, 'self_score_after': None,
         }
 
 
 class TestSprintPushText:
     SPRINT = {
-        'count': 3, 'win': 2, 'lose': 1, 'bonus': 5,
+        'count': 3, 'win': 2, 'lose': 1, 'quit': 2, 'bonus': 5,
         'self_rank_before': 601, 'self_score_before': 420, 'self_rank_after': 570, 'self_score_after': 455,
     }
     PERIOD = {
-        'count': 23, 'win': 20, 'lose': 3, 'bonus': 12,
+        'count': 23, 'win': 20, 'lose': 3, 'quit': 4, 'bonus': 12,
         'self_rank_before': 980, 'self_score_before': 120, 'self_rank_after': 570, 'self_score_after': 455,
     }
 
@@ -378,9 +405,9 @@ class TestSprintPushText:
     def test_the_content_sums_up_the_sprint_and_the_period(self):
         _, content = sprint_push_text('alas', 'sat18', self.SPRINT, self.PERIOD)
         assert content.splitlines() == [
-            '冲刺 sat18：打了 3 场，胜 2 负 1，额外积分 5',
+            '冲刺 sat18：打了 3 场，胜 2 撤 2 负 1，额外积分 5',
             '排名 601 → 570，积分 420 → 455',
-            '本期累计：胜 20 负 3，额外积分 12',
+            '本期累计：胜 20 撤 4 负 3，额外积分 12',
         ]
 
     def test_values_unread_show_as_question_marks(self):

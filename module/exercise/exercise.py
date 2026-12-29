@@ -730,10 +730,7 @@ class Exercise(ExerciseCombat, ExerciseRanking):
         if after is None:
             after = {'self_rank': 0, 'self_score': 0}
 
-        if result == 'quit':
-            # Low HP retreat counts as lose
-            result = 'lose'
-        elif result is None:
+        if result is None:
             # Combat ended without S or D rank detected. A win adds score, a loss takes none.
             if before['self_score'] > 0 and after['self_score'] > 0:
                 if after['self_score'] > before['self_score']:
