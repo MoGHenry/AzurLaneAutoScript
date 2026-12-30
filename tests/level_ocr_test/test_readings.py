@@ -11,15 +11,15 @@ import numpy as np
 import pytest
 
 from module.base.utils import load_image
-from module.combat.level import Level
+from module.level_ocr_test.live import WIDE_LV_GRID
 from module.level_ocr_test.readings import READINGS, compare_readings
 
 CAPTURES = 'collection/combat/level/captures'
 
 
 def jp_lv_grid():
-    jp_level = SimpleNamespace(config=SimpleNamespace(SERVER='jp'))
-    return Level._lv_grid(jp_level)
+    # The copies of older readings need the grid of upstream master, Level._lv_grid() is narrower
+    return WIDE_LV_GRID
 
 
 def load_captures():
