@@ -17,6 +17,7 @@ from module.campaign.run import CampaignRun
 from module.exception import CampaignEnd, GameTooManyClickError, RequestHumanTakeover, ScriptEnd
 from module.handler.fast_forward import AUTO_SEARCH, CLEAR_MODE
 from module.level_ocr_test.dock import SHOTS, LevelOcrDock
+from module.level_ocr_test.live import WIDE_LV_GRID, read_live
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import save_slot_crops, write_report
 from module.level_ocr_test.settings import SettingError, parse_fleets, parse_pages, parse_stages
@@ -223,12 +224,16 @@ class LevelOcrTest(CampaignRun):
             list[tuple[str, list[Record]]]: Label and records of each screenshot.
         """
         shots = []
+        os.makedirs(folder, exist_ok=True)
         for index, image in enumerate(images):
             label = f'{prefix} #{index + 1}'
-            records = compare_readings(image, grid, levels)
+            save_image(image, os.path.join(folder, f'sidebar_{label.replace(" #", "_").replace(" ", "_")}.png'))
+            read_live(image, grid, WIDE_LV_GRID, label)
+            # The copies of older readings are made for the wide grid
+            records = compare_readings(image, WIDE_LV_GRID, levels)
             wrong = sum(not record.correct for record in records)
             logger.attr(label, f'{wrong} misread of {len(records)}')
-            save_slot_crops(folder, label, image, grid, records)
+            save_slot_crops(folder, label, image, WIDE_LV_GRID, records)
             shots.append((label, records))
         return shots
 

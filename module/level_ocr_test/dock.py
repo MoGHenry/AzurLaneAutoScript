@@ -10,10 +10,12 @@ import os
 import cv2
 import numpy as np
 
+import module.config.server as server
 from module.base.button import Button
 from module.base.timer import Timer
 from module.base.utils import crop, rgb2luma, save_image
 from module.exception import RequestHumanTakeover
+from module.level_ocr_test.live import dock_wide_grid, read_live
 from module.level_ocr_test.readings import compare_readings
 from module.level_ocr_test.report import format_dock_report, save_slot_crops, write_report
 from module.logger import logger
@@ -38,6 +40,12 @@ def grid_area(grid):
 # Screenshots of each dock page and of each fleet sidebar, each read by every reading
 SHOTS = 5
 
+# CARD_LEVEL_GRIDS of this branch cuts "Lv." off on JP (#73), level_template() needs it
+if server.server == 'jp':
+    WIDE_LEVEL_GRIDS = dock_wide_grid()
+else:
+    WIDE_LEVEL_GRIDS = CARD_LEVEL_GRIDS
+
 # Distance between the tops of two card rows
 CARD_PITCH = CARD_LEVEL_GRIDS.buttons[7].area[1] - CARD_LEVEL_GRIDS.buttons[0].area[1]
 # Width of "Lv." on the left of a level crop, the same on every card
@@ -56,7 +64,7 @@ def level_template(image):
     Returns:
         np.ndarray: "Lv." of the first card, luma.
     """
-    x1, y1, _, y2 = CARD_LEVEL_GRIDS.buttons[0].area
+    x1, y1, _, y2 = WIDE_LEVEL_GRIDS.buttons[0].area
     return rgb2luma(crop(image, (x1, y1, x1 + TEMPLATE_WIDTH, y2)))
 
 
@@ -75,7 +83,7 @@ def card_offset(image, template):
     luma = rgb2luma(image)
     height = template.shape[0]
     total = np.zeros(CARD_PITCH, dtype=np.float32)
-    for button in CARD_LEVEL_GRIDS.buttons:
+    for button in WIDE_LEVEL_GRIDS.buttons:
         x1, y1, x2, _ = button.area
         strip = luma[y1:y1 + CARD_PITCH + height - 1, x1 - TEMPLATE_LEFT_MARGIN:x2]
         result = cv2.matchTemplate(strip, template, cv2.TM_CCOEFF_NORMED)
@@ -275,7 +283,8 @@ class LevelOcrDock(Dock):
                 save_image(image, os.path.join(folder, f'page_{page}_{index + 1}.png'))
                 offset = card_offset(image, template)
                 offsets.append(offset)
-                grid = CARD_LEVEL_GRIDS.move((0, offset))
+                grid = WIDE_LEVEL_GRIDS.move((0, offset))
+                read_live(image, CARD_LEVEL_GRIDS.move((0, offset)), grid, label)
                 records = compare_readings(image, grid, [None] * len(grid.buttons))
                 levels = [record.value for record in records if record.reading == 'master']
                 logger.attr(label, f'offset {offset}, {levels}')
