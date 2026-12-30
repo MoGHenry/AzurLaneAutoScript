@@ -103,7 +103,7 @@ class Level(ModuleBase):
 
 
 class LevelOcr(Digit):
-    # Text is semi-transparent in fleet sidebar, with pure white '110' of dim text is read as '10'
+    # Text in fleet sidebar is semi-transparent, not pure white. Tested on JP only
     def __init__(self, buttons, lang='azur_lane', letter=(222, 227, 239), threshold=160, alphabet='0123456789IDSB-',
                  name=None):
         super().__init__(buttons, lang=lang, letter=letter, threshold=threshold, alphabet=alphabet, name=name)
@@ -121,7 +121,7 @@ class LevelOcr(Digit):
 
         image = super().pre_process(image)
         # Digits may be close to the edge of image, leave a margin for OCR models.
-        # Keep it at 1px, a wider one makes text smaller after resizing and '11' is read as '1'
+        # Keep it at 1px, with 2px a dim 'LV.110' in fleet sidebar is read as '-10'
         image = cv2.copyMakeBorder(image, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=(255, 255, 255))
         return image
 
